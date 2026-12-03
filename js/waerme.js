@@ -143,3 +143,16 @@ export function auslegen(fassade, innen, kw, ziel, halterJeM2 = kw.halter.je_m2)
   const pool = feuchteOk.length ? feuchteOk : kandidaten;
   return pool.reduce((a, b) => (b.U < a.U ? b : a));
 }
+
+/**
+ * Winddichte Ebene außen: die äußerste als winddicht bezeichnete Platte oder Bahn vor der
+ * Hinterlüftung (Holzfaserplatte bzw. Fassadenbahn), oder null. Der Stein ist trocken gefügt;
+ * seine Fugen und Kammern leiten Luft, deshalb zählen ihre Anschlüsse an allen Rändern.
+ */
+export function winddichteEbene(fassade) {
+  const s = [...(fassade?.schichten || [])].reverse().find((x) => x.art === "platte" && /winddicht/.test(x.name));
+  if (!s) return null;
+  const bahn = s.material === "fassadenbahn";
+  return { schicht: s, bahn, name: bahn ? "Fassadenbahn" : "Holzfaserplatte",
+    stoesse: bahn ? "Bahnen überlappt und verklebt" : "Plattenstöße mit Nut und Feder dicht gestoßen" };
+}

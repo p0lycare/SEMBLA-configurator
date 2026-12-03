@@ -4,7 +4,7 @@
 // Struktur (auch für einen späteren GAEB-Export), `wandAlsLv` den Text. Reines Modul ohne DOM.
 
 import { stueckliste } from "./stueckliste.js";
-import { daemmText } from "./waerme.js";
+import { daemmText, winddichteEbene } from "./waerme.js";
 import { wirksameZwischenpunkte } from "./sembla-core.js";
 
 const de = (x, d = 2) => x.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -144,6 +144,8 @@ function vorbemerkungen(r, fassade, innen, info) {
     v.push(["Wärme- und Feuchteschutz", r.waerme && fassade.daemmstufen
       ? `U-Wert nach DIN EN ISO 6946 ${de(r.waerme.U, 3)} W/(m²K) mit ${daemmText(fassade)} Dämmung (Vorbemessung), mit Bemessungswerten der Wärmeleitfähigkeit nach DIN 4108-4. Tauwasserschutz nach DIN 4108-3 [Nachweis Glaser / hygrothermische Simulation nach DIN EN 15026]. ${luftdicht}`.trim()
       : `Tauwasserschutz nach DIN 4108-3. ${luftdicht}`.trim()]);
+    const wind = winddichteEbene(fassade);
+    if (wind) v.push(["Winddichtheit", `Winddichte Ebene ist die ${wind.name}. Die Steine sind trocken gefügt, ihre Fugen und Kammern sind nicht luftdicht; die winddichte Ebene ist daher an Sockel, Decke, Wandenden und Laibungen lückenlos und dauerhaft winddicht anzuschließen (eigene Position). ${wind.stoesse}; Durchdringungen nur durch Schrauben unter Pressung.`]);
     if (fassade.belueftung_ab) v.push(["Hinterlüftung", "nach DIN 18516-1, Spalt ≥ 20 mm, Zu- und Abluftöffnungen je ≥ 50 cm²/m."]);
   }
   if (holz) v.push(["Holz", `${fassade.uk === "holz" ? "Konstruktionsvollholz und Latten" : "Latten"} technisch getrocknet, Einbaufeuchte ≤ [15] %. Verbinderschrauben mit Unterlegscheibe ≥ 20 mm; Anzugsmoment nach Montageanleitung des Systemherstellers.`]);
@@ -215,6 +217,14 @@ export function lvDaten(r, fassade, innen, info = {}) {
     const rang = (t) => (t.symbol === "verbinder" ? 0 : t.art === "schwelle" || t.symbol === "winkel" ? 1 : t.symbol === "lueftung" ? 3 : 2);
     const teile = [...alle].sort((a, b) => rang(a) - rang(b));
     for (const t of teile) { const p = position(t, aufbau, seite, k.flaeche_m2, alle); if (p) pos(p); }
+    // Ränder der winddichten Ebene: Wandumfang und Laibungen der Öffnungen, in lfm.
+    const wind = id === "fassade" && winddichteEbene(aufbau);
+    if (wind) {
+      const lfm = 2 * (k.laenge_mm + k.wandhoehe_mm) / 1000
+        + r.oeffnungen.filter(Boolean).reduce((s, op) => s + (op.art === "tuer" ? 1 : 2) * (op.g1 - op.g0) * 0.125 + 2 * (op.l1 - op.l0) * 0.2, 0);
+      pos({ kurz: `Winddichter Anschluss der ${wind.name}`, menge: Math.round(lfm * 10) / 10, einheit: "lfm",
+        lang: `Winddichter Anschluss der ${wind.name} an allen Rändern: Sockel über dem Fußauflager, oberer Wandabschluss an der Decke, beide Wandenden und Laibungen von Fenstern und Türen. Mit systemgerechtem Klebeband bzw. Anschlussband und Anpresslatte, dauerhaft und lückenlos; die trocken gefügten Steine sind nicht luftdicht und dürfen die Dämmebene nicht mit Außenluft verbinden. Menge: Wandumfang und Laibungen der Öffnungen.` });
+    }
   }
 
   return { vorbemerkungen: vorbemerkungen(r, fassade, innen, info), titel };

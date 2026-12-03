@@ -566,6 +566,23 @@ test("Einlagig gedämmte Holz-UK: eine Dämmlage; mit Innenputz ohne Dampfbremse
   assert.ok(fass("schindel_einlagig").nur_mit_luftdichter_innenseite && fass("holzleiste_einlagig").nur_mit_luftdichter_innenseite);
 });
 
+test("Winddichte Ebene: Anschlüsse an allen Rändern in Datenblatt und LV", () => {
+  for (const [id, name] of [["schindel", "Holzfaserplatte"], ["schindel_einlagig", "Holzfaserplatte"], ["holzleiste_einlagig", "Fassadenbahn"], ["sicht", null]]) {
+    const r = berechne({ laenge_mm: 6000, raumhoehe_mm: 2820, oeffnungen: [T, F], fassade: fass(id), innen: inn("trockenbau_putz"),
+      waerme: { kennwerte: A.waerme, ziel_U: 0.2 } });
+    const html = r.waerme ? feuchteHtml(r.waerme.feuchte, A.waerme, r.fassade) : "";
+    const lv = lvDaten(r, r.fassade, inn("trockenbau_putz"));
+    const p = lv.titel.flatMap((t) => t.positionen).find((x) => /Winddichter Anschluss/.test(x.kurz));
+    if (!name) { assert.ok(!p && !lv.vorbemerkungen.some(([k]) => k === "Winddichtheit"), id); continue; }
+    assert.ok(html.includes(`Winddichte Ebene außen:</b> die ${name}`) && /Laibungen/.test(html), id);
+    assert.ok(lv.vorbemerkungen.some(([k, v]) => k === "Winddichtheit" && v.includes(name)), id);
+    // Umfang 2 × (6,00 + 2,80) plus Laibungen: Tür ohne Unterkante, Fenster ringsum.
+    const oe = r.oeffnungen.filter(Boolean).reduce((s, op) => s + (op.art === "tuer" ? 1 : 2) * (op.g1 - op.g0) * 0.125 + 2 * (op.l1 - op.l0) * 0.2, 0);
+    assert.equal(p.menge, Math.round((17.6 + oe) * 10) / 10, id);
+    assert.equal(p.einheit, "lfm");
+  }
+});
+
 test("Konfigurator-Höhen (Wandhöhe 2,40–4,80 m in 20-cm-Schritten): nur volle Steine, keine Ausgleichslage", () => {
   for (let H = 2400; H <= 4800; H += 200) {
     const r = berechne({ laenge_mm: 6000, raumhoehe_mm: H + DECKENFUGE_MM, oeffnungen: [T], fassade: fass("schindel"), innen: inn("trockenbau_putz") });

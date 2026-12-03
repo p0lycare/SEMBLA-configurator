@@ -4,7 +4,7 @@
 import { ROHWAND, VERBINDERSCHRAUBEN, OEFFNUNGEN, oeffnungsMasse } from "./wand.js";
 import { THICK, wirksameZwischenpunkte } from "./sembla-core.js";
 import { teilBild } from "./teilebilder.js";
-import { daemmText } from "./waerme.js";
+import { daemmText, winddichteEbene } from "./waerme.js";
 import { LIEFERUNG } from "./stueckliste.js";
 
 export const de = (x, d = 2) => x.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -295,7 +295,7 @@ export function waermeHtml(r, innen, A, zielId, { rechenweg = "offen" } = {}) {
     <p><b>U = ${de(w.U, 3)} W/(m²K)</b> für ${fassade.name} mit ${daemmText(fassade)} Dämmung und Innenseite ${innen.name}.
       Die Dämmstärke ist auf U ${ziel.richtwert ? "≈" : "≤"} ${de(ziel.U)} W/(m²K) ausgelegt; den energetischen Nachweis führt das Gebäude.</p>
     ${rechenweg === "einklappen" ? `${feuchteKurz(w.feuchte)}<details class="rechenweg"><summary>Rechenweg anzeigen</summary>` : ""}
-    ${feuchteHtml(w.feuchte, kw)}
+    ${feuchteHtml(w.feuchte, kw, fassade)}
     <h3>Schichten von innen nach außen</h3>
     <div class="tabelle"><table>
       <thead><tr><th>Schicht</th><th class="zahl">Dicke</th><th class="zahl">λ W/(m·K)</th><th class="zahl">s<sub>d</sub> m</th><th></th></tr></thead>
@@ -316,7 +316,7 @@ function feuchteKurz(fe) {
 }
 
 /** Tauwasserschutz nach DIN 4108-3: luftdichte Ebene, Temperatur an der Dampfbremse, Glaser. */
-export function feuchteHtml(fe, kw) {
+export function feuchteHtml(fe, kw, fassade = null) {
   if (!fe) return "";
   const f = kw.feuchte, g = fe.glaser, b = fe.bahn;
   const zeichen = (ok) => `<span class="${ok ? "u-ok" : "u-nein"}">${ok ? "✓" : "✗"}</span>`;
@@ -324,6 +324,8 @@ export function feuchteHtml(fe, kw) {
   if (fe.luftdicht === "innen") li.push(`<b>Luftdichte Ebene innen:</b> der Putz, mit überputzten Plattenstößen. Steckdosen und Schalter als luftdichte Hohlwanddosen, Durchführungen und Anschlüsse an Boden, Decke und Fenster luftdicht ausführen.${b ? "" : " Eine Dampfbremse ist nicht erforderlich: Die luftdichte Ebene liegt innen (Putz), nach außen ist der Aufbau diffusionsoffen."}`);
   else if (fe.luftdicht === "bahn") li.push(`<b>Luftdichte Ebene außen:</b> Die Steinfugen sind nicht luftdicht. ${b?.einbau || "Die Dampfbremse wird nach der Gefachdämmung auf die Holz-UK getackert und an Stößen, Rändern und Anschlüssen luftdicht verklebt. Die Schrauben der senkrechten Lattung durchdringen sie unter Pressung; das gilt nach DIN 4108-7, 6.1.2 als ausreichend luftdicht."} Damit Raumluft an der Bahn nicht kondensiert, muss sie warm genug bleiben.`);
   else li.push(`<b>Keine luftdichte Ebene:</b> Die Steinfugen sind nicht luftdicht, und dieser Aufbau hat keine luftdichte Schicht. Innenseite verputzen oder eine luftdichte Bahn vorsehen. ${zeichen(false)}`);
+  const wind = winddichteEbene(fassade);
+  if (wind) li.push(`<b>Winddichte Ebene außen:</b> die ${wind.name}, ${wind.stoesse}. Der Stein ist trocken gefügt, seine Fugen und Kammern leiten Luft. Damit kalte Außenluft die Dämmung nicht hinterströmt, schließt die ${wind.name} an allen Rändern winddicht an: am Sockel, oben an der Decke, an den Wandenden und an den Laibungen von Fenstern und Türen. Die Schrauben der Lattung durchdringen sie unter Pressung; die Verbinder liegen dahinter und durchstoßen sie nicht.`);
   if (b) {
     const urteil = b.ok ? zeichen(true) : fe.bahnPflicht ? `${zeichen(false)} zu kalt` : "Unter dem Taupunkt; zulässig, weil die Innenseite luftdicht ist und der Glaser-Nachweis aufgeht";
     li.push(`<b>Temperatur an der Dampfbremse:</b> ${de(b.theta, 1)} °C bei ${de(f.tau.theta_e, 0)} °C außen, Taupunkt der Raumluft ${de(b.taupunkt, 1)} °C, Abstand ${de(b.theta - b.taupunkt, 1)} K. R außen / R innen = ${de(b.verhaeltnis)}; Planungsregel mindestens ${de(b.verhaeltnis_min, 1)}, Grenze aus dem Taupunkt ${de(b.verhaeltnis_din)}. ${urteil}`);
