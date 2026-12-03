@@ -560,6 +560,7 @@ test("Einlagig gedämmte Holz-UK: eine Dämmlage; mit Innenputz ohne Dampfbremse
       const lv = lvDaten(r, r.fassade, inn(i)).titel.flatMap((t) => t.positionen);
       assert.ok(!lv.some((p) => /nach der Gefachdämmung/.test(p.lang)), id);
       if (id === "holzleiste_einlagig") assert.ok(lv.some((p) => /UV-stabil/.test(p.kurz)) && lv.some((p) => /über der Fassadenbahn/.test(p.lang)));
+      if (id === "holzleiste_einlagig") assert.ok(lv.some((p) => /sd ≤ 0,05 m/.test(p.lang)), "LV: sd der Fassadenbahn wie im Aufbau");
     }
   }
   assert.ok(fass("schindel_einlagig").nur_mit_luftdichter_innenseite && fass("holzleiste_einlagig").nur_mit_luftdichter_innenseite);

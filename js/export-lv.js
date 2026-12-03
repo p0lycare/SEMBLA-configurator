@@ -74,8 +74,11 @@ function position(t, a, seite, flaeche, teile) {
         lang: t.einbau
           ? "Dampfbremse sd ≥ 2 m, vollflächig auf den Steinen unter der Unterkonstruktion; Stöße, Ränder, Anschlüsse und Durchdringungen der Verbinder luftdicht nach DIN 4108-7 verklebt bzw. mit Manschetten abgedichtet. Sie ist die luftdichte Ebene."
           : "Dampfbremse sd ≥ 2 m, nach der Gefachdämmung auf die Unterkonstruktion getackert; Stöße, Ränder, Anschlüsse und Durchdringungen luftdicht nach DIN 4108-7 verklebt. Sie ist die luftdichte Ebene." };
-      if (t.material === "fassadenbahn") return { kurz: "Fassadenbahn UV-stabil, diffusionsoffen", menge: t.menge, einheit: "m²",
-        lang: "Fassadenbahn diffusionsoffen sd ≤ 0,10 m, dauerhaft UV-stabil für Fassaden mit offenen Fugen, auf der Unterkonstruktion befestigt, Stöße überlappt und verklebt, winddicht. Wind- und Wetterschutz der Dämmung." };
+      if (t.material === "fassadenbahn") {
+        const sd = String(a.schichten?.find((s) => s.material === "fassadenbahn")?.sd ?? 0.05).replace(".", ",");
+        return { kurz: "Fassadenbahn UV-stabil, diffusionsoffen", menge: t.menge, einheit: "m²",
+          lang: `Fassadenbahn diffusionsoffen sd ≤ ${sd} m, dauerhaft UV-stabil für Fassaden mit offenen Fugen, auf der Unterkonstruktion befestigt, Stöße überlappt und verklebt, winddicht. Wind- und Wetterschutz der Dämmung.` };
+      }
       if (/putz/.test(t.material)) {
         const gips = t.material === "gipsputz";
         return { kurz: `${p}, vollflächig`, menge: t.menge, einheit: "m²",
