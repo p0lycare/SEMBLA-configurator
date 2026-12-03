@@ -7,7 +7,7 @@ import { zeichne } from "./ansicht2d.js";
 import { zeichneSchnitt } from "./schnitt2d.js";
 import { eingebettet, hoeheMelden, formularOeffnen, ereignis } from "./einbettung.js";
 import { stueckliste, alsCsv } from "./stueckliste.js";
-import { de, m, mRaster, esc, zustandAusUrl, urlParameter, datenblattParameter, aufbauWahl, kachelnHtml, stuecklisteHtml, stuecklisteKurzHtml, regelnHtml, verwendbarkeitText, waermeHtml } from "./inhalte.js";
+import { de, m, mRaster, esc, zustandAusUrl, urlParameter, STANDARD, datenblattParameter, aufbauWahl, kachelnHtml, stuecklisteHtml, stuecklisteKurzHtml, regelnHtml, verwendbarkeitText, waermeHtml } from "./inhalte.js";
 import { datenblattAnfrage } from "./anfrage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +41,8 @@ let ergebnis = null;
 let gewaehltInnen = null;   // Innenseite der letzten Rechnung, für den Schnitt
 let linkHinweise = null;
 const wahlKennung = () => `${zustand.fassade}|${zustand.innen}|${zustand.ziel}`;
+// Hinweis zu einer Umstellung bei der Wahl; gilt, bis eine andere Variante gewählt wird.
+const wahlHinweis = (text) => { linkHinweise = { wahl: wahlKennung(), texte: [text] }; };
 
 // ---------- 3D (verzögert geladen; ohne WebGL bleibt die 2D-Ansicht) ----------
 let modell = null;
@@ -376,8 +378,25 @@ function aktualisieren() {
   $("hoeheText").textContent = `${k.lagen} volle Lagen à 20 cm`;
   $("laenge").setAttribute("aria-valuetext", meter(k.laenge_mm));
   $("hoehe").setAttribute("aria-valuetext", `${meter(k.wandhoehe_mm)}, ${k.lagen} Lagen`);
-  pills($("fassaden"), fassade.id, (v) => { zustand.fassade = v; ereignis("fassade_gewaehlt", { fassade: v }); planen(); });
-  pills($("innen"), innen.id, (v) => { zustand.innen = v; ereignis("innen_gewaehlt", { innen: v }); planen(); });
+  pills($("fassaden"), fassade.id, (v) => {
+    zustand.fassade = v; ereignis("fassade_gewaehlt", { fassade: v });
+    // Einlagige Holz-UK braucht die verputzte Innenseite (wie aufbauWahl).
+    const f = A.fassaden.find((x) => x.id === v), i = A.innen.find((x) => x.id === zustand.innen);
+    const putz = A.innen.find((x) => x.id === STANDARD.innen && x.luftdicht);
+    if (f?.nur_mit_luftdichter_innenseite && !i?.luftdicht && putz) {
+      zustand.innen = putz.id;
+      wahlHinweis(`„${f.karte || f.name}“ gibt es nur mit luftdichter Innenseite. Die Innenseite ist auf „${putz.name}“ umgestellt: Der Putz ist die luftdichte Ebene.`);
+    }
+    planen();
+  });
+  pills($("innen"), innen.id, (v) => {
+    zustand.innen = v; ereignis("innen_gewaehlt", { innen: v });
+    // Umgekehrt: Wer die nicht luftdichte Innenseite wählt, bekommt die zweilagige Fassade (ersatz).
+    const f = A.fassaden.find((x) => x.id === zustand.fassade), i = A.innen.find((x) => x.id === v);
+    const ersatz = f?.nur_mit_luftdichter_innenseite && !i?.luftdicht && A.fassaden.find((x) => x.id === f.ersatz);
+    if (ersatz) { zustand.fassade = ersatz.id; wahlHinweis(`„${f.karte || f.name}“ gibt es nur mit luftdichter Innenseite. Mit „${i.name}“ zeigt die Wand „${ersatz.karte || ersatz.name}“.`); }
+    planen();
+  });
   $("fassadeText").textContent = fassade.kurz;
   $("innenText").textContent = innen.kurz;
 
@@ -407,6 +426,7 @@ function aktualisieren() {
     texte: [
       ...zustand.umgestellt.map(([alt, neu]) => `„${alt.name}“ bietet der Konfigurator nicht mehr an. Die Wand zeigt stattdessen „${neu.name}“.`),
       ...(zustand.ersetzt.length ? ["Der Link enthielt eine Variante, die der Konfigurator derzeit nicht anbietet. Sie wurde durch die Voreinstellung ersetzt."] : []),
+      ...(zustand.innenAngepasst ? [`„${roh.karte || roh.name}“ gibt es nur mit luftdichter Innenseite. Die Innenseite ist auf „${zustand.innenAngepasst[1].name}“ umgestellt.`] : []),
     ],
   };
   if (linkHinweise.wahl === wahlKennung()) r.hinweise.unshift(...linkHinweise.texte);

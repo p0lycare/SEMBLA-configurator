@@ -1,6 +1,6 @@
 // Wandaufbau einer Konfiguration auf der Kommandozeile, als JSON auf stdout.
 //   node tools/wandaufbau.mjs "https://…/?f=schindel&i=trockenbau_putz&dd=120&da=60"
-//   node tools/wandaufbau.mjs f=schindel i=trockenbau_putz
+//   node tools/wandaufbau.mjs f=schindel_einlagig i=trockenbau_putz
 //   node tools/wandaufbau.mjs --alle        # alle freigegebenen Kombinationen mit ausgelegter Dämmstärke
 import { readFileSync } from "node:fs";
 import { wandaufbau, wandaufbauAusLink } from "../js/export-hygro.js";

@@ -333,7 +333,7 @@ test("Holz-UK: Latten bis zum Rand, Traglatte an der Krone, Fassadenachsen ohne 
 
 test("Auswahl: nur freigegebene Varianten, Voreinstellung freigegeben", () => {
   const frei = (l) => l.filter((x) => x.freigegeben !== false).map((x) => x.id);
-  assert.deepEqual(frei(A.fassaden), ["sicht", "schindel"]);
+  assert.deepEqual(frei(A.fassaden), ["sicht", "schindel", "schindel_einlagig", "holzleiste_einlagig"]);
   assert.deepEqual(frei(A.innen), ["sicht", "trockenbau_putz"]);
   const z = zustandAusUrl(new URLSearchParams("f=terrakotta&i=lehm"));
   const a = aufbauWahl(A, z, { nurFreigegeben: true });
@@ -343,14 +343,20 @@ test("Auswahl: nur freigegebene Varianten, Voreinstellung freigegeben", () => {
   assert.equal(aufbauWahl(A, zustandAusUrl(new URLSearchParams("f=terrakotta&i=lehm"))).roh.id, "terrakotta");
 });
 
-test("Zurückgezogene Holz-UK-Varianten: im Konfigurator auf die zweilagige Schindel umgestellt, im Datenblatt unverändert", () => {
-  // Holzleiste zweilagig (Feedback 4.1) und die einlagigen Varianten (Dampfbremse auf dem Stein, von den Verbindern durchstoßen).
-  for (const id of ["holzleiste", "schindel_einlagig", "holzleiste_einlagig"]) {
-    const z = zustandAusUrl(new URLSearchParams(`f=${id}`));
-    assert.equal(aufbauWahl(A, z, { nurFreigegeben: true }).roh.id, "schindel", id);
-    assert.deepEqual(z.umgestellt.map(([a, n]) => [a.id, n.id]), [[id, "schindel"]]);
-    assert.deepEqual(z.ersetzt, []);
-    assert.equal(aufbauWahl(A, zustandAusUrl(new URLSearchParams(`f=${id}`))).roh.id, id);
+test("Zweilagige Holzleiste zurückgezogen; einlagige Holz-UK nur mit luftdichter Innenseite", () => {
+  const z = zustandAusUrl(new URLSearchParams("f=holzleiste"));
+  assert.equal(aufbauWahl(A, z, { nurFreigegeben: true }).roh.id, "schindel");
+  assert.deepEqual(z.umgestellt.map(([a, n]) => [a.id, n.id]), [["holzleiste", "schindel"]]);
+  assert.equal(aufbauWahl(A, zustandAusUrl(new URLSearchParams("f=holzleiste"))).roh.id, "holzleiste");
+  // Einlagig mit Sichtmauerwerk innen: Im Konfigurator wird die Innenseite verputzt, das Datenblatt rechnet den Link wie er ist.
+  for (const id of ["schindel_einlagig", "holzleiste_einlagig"]) {
+    const z2 = zustandAusUrl(new URLSearchParams(`f=${id}&i=sicht`));
+    const a = aufbauWahl(A, z2, { nurFreigegeben: true });
+    assert.deepEqual([a.roh.id, a.innen.id, z2.innen], [id, "trockenbau_putz", "trockenbau_putz"]);
+    assert.deepEqual(z2.innenAngepasst.map((x) => x.id), ["sicht", "trockenbau_putz"]);
+    const z3 = zustandAusUrl(new URLSearchParams(`f=${id}&i=sicht`));
+    assert.equal(aufbauWahl(A, z3).innen.id, "sicht");
+    assert.equal(z3.innenAngepasst, null);
   }
 });
 
@@ -536,7 +542,7 @@ test("Feuchteschutz: Stein nicht als Dampfbremse angesetzt, verputzte Innenseite
   }
 });
 
-test("Einlagig gedämmte Holz-UK: eine Dämmlage, Dampfbremse nur ohne Innenputz, auf dem Stein", () => {
+test("Einlagig gedämmte Holz-UK: eine Dämmlage; mit Innenputz ohne Dampfbremse, sonst Dampfbremse auf dem Stein", () => {
   for (const id of ["schindel_einlagig", "holzleiste_einlagig"]) {
     for (const i of ["trockenbau_putz", "sicht"]) {
       const r = berechne({ laenge_mm: 6000, raumhoehe_mm: 2850, oeffnungen: [T, F], fassade: fass(id), innen: inn(i),
@@ -545,18 +551,18 @@ test("Einlagig gedämmte Holz-UK: eine Dämmlage, Dampfbremse nur ohne Innenputz
       assert.ok(x.erfuellt && x.feuchte.tauwasserOk && x.feuchte.ok, `${id}/${i}`);
       const daemm = x.aufbau.schichten.filter((s) => s.lambda && s.art !== "staender");
       assert.ok(daemm.length <= 2 && daemm.every((s) => s.art === "feld" || s.dicke <= 22), `${id}: eine Dämmlage, höchstens 22 mm Platte`);
-      // Dampfbremse immer auf dem Stein, auch mit Innenputz: robust gegen μ der Platte und die Fassadenbahn.
-      assert.equal(x.aufbau.schichten[0].id, "dampfbremse", `${id}/${i}`);
-      assert.ok(x.feuchte.bahn.ok && x.feuchte.bahn.verhaeltnis > 3 && x.feuchte.bahn.einbau, `${id}/${i}`);
+      // Mit Innenputz ist der Putz die luftdichte Ebene; keine Bahn auf dem Stein, die die Verbinder durchstoßen.
+      const db = x.aufbau.schichten.some((s) => s.id === "dampfbremse");
+      assert.equal(db, i === "sicht", `${id}/${i}`);
+      if (db) assert.equal(x.aufbau.schichten[0].id, "dampfbremse", `${id}/${i}`);
+      assert.equal(x.feuchte.luftdicht, i === "sicht" ? "bahn" : "innen", `${id}/${i}`);
       assert.ok(r.schraube?.laenge_mm, `${id}: Schraubenlänge`);
       const lv = lvDaten(r, r.fassade, inn(i)).titel.flatMap((t) => t.positionen);
       assert.ok(!lv.some((p) => /nach der Gefachdämmung/.test(p.lang)), id);
       if (id === "holzleiste_einlagig") assert.ok(lv.some((p) => /UV-stabil/.test(p.kurz)) && lv.some((p) => /über der Fassadenbahn/.test(p.lang)));
     }
   }
-  // Die Fassadenbahn außen zählt nicht als Dampfbremse.
-  const fe = auslegen(fass("holzleiste_einlagig"), inn("trockenbau_putz"), A.waerme, 0.2).feuchte;
-  assert.ok(/Dampfbremse/.test(fe.bahn && fe.glaser.lagen.find((l) => l.bahn).name));
+  assert.ok(fass("schindel_einlagig").nur_mit_luftdichter_innenseite && fass("holzleiste_einlagig").nur_mit_luftdichter_innenseite);
 });
 
 test("Konfigurator-Höhen (Wandhöhe 2,40–4,80 m in 20-cm-Schritten): nur volle Steine, keine Ausgleichslage", () => {
@@ -580,9 +586,9 @@ test("Wandaufbau-Export: Gefachschnitt von innen nach außen, Ende an der Belüf
   assert.equal(v1.schichten[2].rolle, "installationsebene");
   // Link ohne dd: ausgelegt, und der Link trägt v/dd/da wie die Links des Konfigurators.
   const basis = "https://konfigurator.sembla.de/?l=6000&h=2820&o=keine&f=schindel&i=trockenbau_putz&w=beg";
-  assert.equal(wandaufbauAusLink(A, basis).konfiguration.link, `${basis}&v=6&dd=120&da=60`);
-  assert.equal(wandaufbauAusLink(A, "f=holzleiste_einlagig&i=sicht&w=beg&v=6").konfiguration.link, "f=holzleiste_einlagig&i=sicht&w=beg&v=6&dd=200");
-  assert.equal(v1.konfiguration.link, "https://konfigurator.sembla.de/datenblatt.html?f=schindel&i=trockenbau_putz&dd=120&da=60&v=6");
+  assert.equal(wandaufbauAusLink(A, basis).konfiguration.link, `${basis}&v=${RECHENSTAND}&dd=120&da=60`);
+  assert.equal(wandaufbauAusLink(A, "f=holzleiste_einlagig&i=sicht&w=beg&v=6").konfiguration.link, `f=holzleiste_einlagig&i=sicht&w=beg&v=${RECHENSTAND}&dd=200`);
+  assert.equal(v1.konfiguration.link, `https://konfigurator.sembla.de/datenblatt.html?f=schindel&i=trockenbau_putz&dd=120&da=60&v=6`);
   // Ohne Innenputz bleibt die Dampfbremse zwischen den Dämmlagen.
   const ohne = wandaufbau(A, { fassade: "schindel", innen: "trockenbau", d: 120, da: 60 });
   assert.deepEqual(ohne.schichten.map((s) => s.material).slice(-3), ["mineralwolle", "bahn", "holzfaser_dunkel"]);
@@ -592,7 +598,8 @@ test("Wandaufbau-Export: Gefachschnitt von innen nach außen, Ende an der Belüf
   // Offene Fugen der Holzleisten: offene Schalung, Fassadenbahn als letzte Schicht.
   const v3 = wandaufbau(A, { fassade: "holzleiste_einlagig", innen: "trockenbau_putz", d: 160 });
   assert.equal(v3.aussen, "offene_schalung");
-  assert.deepEqual(v3.schichten.slice(-3).map((s) => s.material), ["bahn", "mineralwolle", "fassadenbahn"]);
+  assert.deepEqual(v3.schichten.slice(-3).map((s) => s.material), ["stein", "mineralwolle", "fassadenbahn"]);
+  assert.deepEqual(v3.entfallen, ["dampfbremse"]);   // luftdicht ist der Innenputz
   // Ohne d legt der Konfigurator aus wie auf der Seite.
   const aus = wandaufbau(A, { fassade: "schindel_einlagig", innen: "trockenbau_putz" });
   assert.equal(aus.konfiguration.daemmung_mm, auslegen(fass("schindel_einlagig"), inn("trockenbau_putz"), A.waerme, 0.2).daemmung_mm);

@@ -258,7 +258,7 @@
       "id": "schindel_einlagig",
       "name": "Keramik-Schindel auf Holz-UK, einlagig gedämmt",
       "karte": "Schindel einlagig",
-      "kurz": "Keramik-Schindeln auf Holzlattung, eine Dämmlage mit Dampfbremse auf dem Stein und dünner Holzfaserplatte.",
+      "kurz": "Keramik-Schindeln auf Holzlattung, eine Dämmlage und dünne Holzfaserplatte; luftdicht ist der Innenputz.",
       "linie": "Holz-UK einlagig mit Mineralwolle",
       "uk": "holz",
       "achsraster_mm": 625,
@@ -285,7 +285,8 @@
           "dicke": 1,
           "material": "bahn",
           "sd": 2,
-          "einbau": "Die Dampfbremse liegt vollflächig auf den Steinen, unter dem KVH, auf der warmen Seite der Dämmung. Sie wird an Stößen, Rändern und Anschlüssen luftdicht verklebt; die Verbinder durchdringen sie und werden mit Manschette oder Klebeband abgedichtet. Sie bleibt auch bei verputzter Innenseite, damit der Tauwasserschutz nicht von der Außenplatte abhängt."
+          "nur_ohne_luftdichte_innenseite": true,
+          "einbau": "Die Dampfbremse liegt vollflächig auf den Steinen, unter dem KVH, auf der warmen Seite der Dämmung. Sie wird an Stößen, Rändern und Anschlüssen luftdicht verklebt; die Verbinder durchdringen sie und werden mit Manschette oder Klebeband abgedichtet."
         },
         {
           "id": "kvh",
@@ -362,19 +363,20 @@
         ]
       },
       "belueftung_ab": "konterlatte",
-      "freigegeben": false,
+      "freigegeben": true,
+      "nur_mit_luftdichter_innenseite": true,
       "ersatz": "schindel"
     },
     {
       "id": "holzleiste_einlagig",
       "name": "Holzleisten auf Holz-UK, einlagig gedämmt",
       "karte": "Holzleisten einlagig",
-      "kurz": "Rhombus-Leisten mit offener Fuge, eine Dämmlage mit Dampfbremse auf dem Stein und UV-stabiler Fassadenbahn.",
+      "kurz": "Rhombus-Leisten mit offener Fuge, eine Dämmlage und UV-stabile Fassadenbahn; luftdicht ist der Innenputz.",
       "linie": "Holz-UK einlagig mit Mineralwolle",
       "uk": "holz",
       "achsraster_mm": 625,
       "flaechengewicht_kg_m2": 28,
-      "rueckbau": "Leisten aus den Clips lösen, Lattung abschrauben, Fassadenbahn abnehmen, Mineralwolle, KVH und Dampfbremse sortenrein abnehmen.",
+      "rueckbau": "Leisten aus den Clips lösen, Lattung abschrauben, Fassadenbahn abnehmen, Mineralwolle und KVH sortenrein abnehmen.",
       "schraube": {
         "bezeichnung": "Holzbauschraube Latte → KVH",
         "durchmesser_mm": 6,
@@ -396,7 +398,8 @@
           "dicke": 1,
           "material": "bahn",
           "sd": 2,
-          "einbau": "Die Dampfbremse liegt vollflächig auf den Steinen, unter dem KVH, auf der warmen Seite der Dämmung. Sie wird an Stößen, Rändern und Anschlüssen luftdicht verklebt; die Verbinder durchdringen sie und werden mit Manschette oder Klebeband abgedichtet. Sie bleibt auch bei verputzter Innenseite, damit der Tauwasserschutz nicht von der Außenplatte abhängt."
+          "nur_ohne_luftdichte_innenseite": true,
+          "einbau": "Die Dampfbremse liegt vollflächig auf den Steinen, unter dem KVH, auf der warmen Seite der Dämmung. Sie wird an Stößen, Rändern und Anschlüssen luftdicht verklebt; die Verbinder durchdringen sie und werden mit Manschette oder Klebeband abgedichtet."
         },
         {
           "id": "kvh",
@@ -420,11 +423,11 @@
         },
         {
           "id": "fassadenbahn",
-          "name": "Fassadenbahn UV-stabil, sd ≤ 0,10 m, winddicht",
+          "name": "Fassadenbahn UV-stabil, sd ≤ 0,05 m, winddicht",
           "art": "platte",
           "dicke": 1,
           "material": "fassadenbahn",
-          "sd": 0.1
+          "sd": 0.05
         },
         {
           "id": "konterlatte",
@@ -460,7 +463,8 @@
         ]
       },
       "belueftung_ab": "konterlatte",
-      "freigegeben": false,
+      "freigegeben": true,
+      "nur_mit_luftdichter_innenseite": true,
       "ersatz": "schindel"
     },
     {

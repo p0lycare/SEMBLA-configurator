@@ -89,7 +89,8 @@ function rechne(a, { mitWandaufbau = true } = {}) {
   const stk = (g) => g.teile.filter((t) => t.einheit === "Stk").reduce((s, t) => s + t.menge, 0);
   const ergebnis = {
     konfiguration: { fassade: roh.id, innen: innen.id, ziel: ziel.id, ziel_U_max: ziel.U,
-      ...(zustand.umgestellt.length ? { umgestellt: zustand.umgestellt.map(([x, y]) => `${x.id} → ${y.id}`) } : {}) },
+      ...(zustand.umgestellt.length ? { umgestellt: zustand.umgestellt.map(([x, y]) => `${x.id} → ${y.id}`) } : {}),
+      ...(zustand.innenAngepasst ? { innen_angepasst: `${zustand.innenAngepasst[0].id} → ${zustand.innenAngepasst[1].id} (Fassade nur mit luftdichter Innenseite)` } : {}) },
     links: { konfigurator: `${BASIS}?${params}`, datenblatt: `${BASIS}datenblatt.html?${params}` },
     kennwerte: {
       wand_m: { laenge: k.laenge_mm / 1000, hoehe: k.wandhoehe_mm / 1000, raumhoehe: k.raumhoehe_mm / 1000 },

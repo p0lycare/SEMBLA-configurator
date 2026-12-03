@@ -18,7 +18,7 @@ export const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
 
 // Stand der Rechnung. Ändert sich die Auslegung, steigt er; Datenblatt-Links tragen ihn als `v`
 // und dazu die damals gewählten Dämmstärken (`dd`, `da`), damit verschickte Datenblätter gleich bleiben.
-export const RECHENSTAND = 6;   // 6: Steinverband über alle Lagen ohne Kreuzfuge (Rechenkern 2f88b6b, 04.11.2026)
+export const RECHENSTAND = 7;   // 7: einlagige Holz-UK ohne Dampfbremse, luftdicht ist der Innenputz (03.12.2026); 6: Steinverband ohne Kreuzfuge
 
 // Voreinstellung und frühere Kennungen (alt → neu), damit alte Links nicht ins Leere laufen.
 export const STANDARD = { fassade: "schindel", innen: "trockenbau_putz", ziel: "beg" };
@@ -100,9 +100,16 @@ export function aufbauWahl(A, zustand, { nurFreigegeben = false } = {}) {
     return liste.find((x) => x.id === STANDARD[art]) || liste.find((x) => x.freigegeben !== false) || liste[0];
   };
   const roh = waehle(A.fassaden, "fassade", zustand.fassade);
-  const innen = waehle(A.innen, "innen", zustand.innen);
+  let innen = waehle(A.innen, "innen", zustand.innen);
+  // Einlagige Holz-UK nur mit luftdichter Innenseite (Putz): Eine Dampfbremse auf dem Stein wäre an
+  // jedem Verbinder durchstoßen. Im Konfigurator wird die Innenseite umgestellt (`innenAngepasst`).
+  let innenAngepasst = null;
+  if (nurFreigegeben && roh.nur_mit_luftdichter_innenseite && !innen.luftdicht) {
+    const neu = A.innen.find((x) => x.id === STANDARD.innen && x.luftdicht) || A.innen.find((x) => x.luftdicht && x.freigegeben !== false);
+    if (neu) { innenAngepasst = [innen, neu]; innen = neu; }
+  }
   const ziel = waehle(A.waerme.ziele, "ziel", zustand.ziel);
-  Object.assign(zustand, { fassade: roh.id, innen: innen.id, ziel: ziel.id, ersetzt, umgestellt });
+  Object.assign(zustand, { fassade: roh.id, innen: innen.id, ziel: ziel.id, ersetzt, umgestellt, innenAngepasst });
   // Feste Dämmstärken nur, wenn sie zu den Stufen dieser Fassade passen.
   const st = roh.daemmstufen;
   const fest = zustand.fest && st && st.dicken.includes(zustand.fest.d)
