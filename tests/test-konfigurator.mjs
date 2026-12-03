@@ -333,7 +333,7 @@ test("Holz-UK: Latten bis zum Rand, Traglatte an der Krone, Fassadenachsen ohne 
 
 test("Auswahl: nur freigegebene Varianten, Voreinstellung freigegeben", () => {
   const frei = (l) => l.filter((x) => x.freigegeben !== false).map((x) => x.id);
-  assert.deepEqual(frei(A.fassaden), ["sicht", "schindel", "schindel_einlagig", "holzleiste_einlagig"]);
+  assert.deepEqual(frei(A.fassaden), ["sicht", "schindel", "schindel_einlagig", "holzleiste", "holzleiste_einlagig"]);
   assert.deepEqual(frei(A.innen), ["sicht", "trockenbau_putz"]);
   const z = zustandAusUrl(new URLSearchParams("f=terrakotta&i=lehm"));
   const a = aufbauWahl(A, z, { nurFreigegeben: true });
@@ -343,11 +343,12 @@ test("Auswahl: nur freigegebene Varianten, Voreinstellung freigegeben", () => {
   assert.equal(aufbauWahl(A, zustandAusUrl(new URLSearchParams("f=terrakotta&i=lehm"))).roh.id, "terrakotta");
 });
 
-test("Zweilagige Holzleiste zurückgezogen; einlagige Holz-UK nur mit luftdichter Innenseite", () => {
-  const z = zustandAusUrl(new URLSearchParams("f=holzleiste"));
-  assert.equal(aufbauWahl(A, z, { nurFreigegeben: true }).roh.id, "schindel");
-  assert.deepEqual(z.umgestellt.map(([a, n]) => [a.id, n.id]), [["holzleiste", "schindel"]]);
-  assert.equal(aufbauWahl(A, zustandAusUrl(new URLSearchParams("f=holzleiste"))).roh.id, "holzleiste");
+test("Einlagige Holz-UK nur mit luftdichter Innenseite; Ersatz ist die zweilagige Variante", () => {
+  // Zweilagige Holzleiste wieder angeboten, mit UV-stabiler Fassadenbahn über der Holzfaserplatte.
+  const h = fass("holzleiste").schichten.map((s) => s.id);
+  assert.ok(h.indexOf("fassadenbahn") === h.indexOf("unterdeckplatte") + 1, "Bahn direkt über der Holzfaserplatte");
+  assert.equal(fass("holzleiste_einlagig").ersatz, "holzleiste");
+  assert.equal(fass("schindel_einlagig").ersatz, "schindel");
   // Einlagig mit Sichtmauerwerk innen: Im Konfigurator wird die Innenseite verputzt, das Datenblatt rechnet den Link wie er ist.
   for (const id of ["schindel_einlagig", "holzleiste_einlagig"]) {
     const z2 = zustandAusUrl(new URLSearchParams(`f=${id}&i=sicht`));
@@ -567,7 +568,7 @@ test("Einlagig gedämmte Holz-UK: eine Dämmlage; mit Innenputz ohne Dampfbremse
 });
 
 test("Winddichte Ebene: Anschlüsse an allen Rändern in Datenblatt und LV", () => {
-  for (const [id, name] of [["schindel", "Holzfaserplatte"], ["schindel_einlagig", "Holzfaserplatte"], ["holzleiste_einlagig", "Fassadenbahn"], ["sicht", null]]) {
+  for (const [id, name] of [["schindel", "Holzfaserplatte"], ["schindel_einlagig", "Holzfaserplatte"], ["holzleiste", "Fassadenbahn"], ["holzleiste_einlagig", "Fassadenbahn"], ["sicht", null]]) {
     const r = berechne({ laenge_mm: 6000, raumhoehe_mm: 2820, oeffnungen: [T, F], fassade: fass(id), innen: inn("trockenbau_putz"),
       waerme: { kennwerte: A.waerme, ziel_U: 0.2 } });
     const html = r.waerme ? feuchteHtml(r.waerme.feuchte, A.waerme, r.fassade) : "";

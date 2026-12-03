@@ -139,122 +139,6 @@
       "freigegeben": true
     },
     {
-      "id": "holzleiste",
-      "name": "Holzleisten auf Holz-UK",
-      "kurz": "Rhombus-Leisten mit offener Fuge, gedämmt mit Mineralwolle und winddichter Holzfaserplatte.",
-      "linie": "Holz-UK mit Mineralwolle & Holzfaser",
-      "uk": "holz",
-      "achsraster_mm": 625,
-      "flaechengewicht_kg_m2": 32,
-      "rueckbau": "Leisten aus den Clips lösen, Lattung abschrauben, Holzfaserplatte und Mineralwolle sortenrein abnehmen.",
-      "schraube": {
-        "bezeichnung": "Holzbauschraube Latte → KVH",
-        "durchmesser_mm": 6,
-        "durch": [
-          "konterlatte",
-          "unterdeckplatte"
-        ],
-        "in": "kvh",
-        "einbindung_min_mm": 50,
-        "abstand_stein_min_mm": 4,
-        "lambda": 50,
-        "abstand_mm": 300
-      },
-      "schichten": [
-        {
-          "id": "kvh",
-          "name": "KVH 60 × {d} auf FA-Verbindern",
-          "art": "staender",
-          "dicke": 60,
-          "breite": 60,
-          "material": "holz",
-          "lambda": 0.13
-        },
-        {
-          "id": "daemmung",
-          "name": "Mineralwolle WLS 032 {d} mm",
-          "art": "feld",
-          "dicke": 60,
-          "parallel": true,
-          "material": "mineralwolle",
-          "lambda": 0.032,
-          "mu": 1,
-          "kapillar": false
-        },
-        {
-          "id": "dampfbremse",
-          "name": "Dampfbremse, luftdicht verklebt",
-          "art": "platte",
-          "dicke": 1,
-          "material": "bahn",
-          "sd": 2,
-          "nur_ohne_luftdichte_innenseite": true
-        },
-        {
-          "id": "unterdeckplatte",
-          "name": "Holzfaserplatte λD 0,040 {da} mm, winddicht",
-          "art": "platte",
-          "dicke": 60,
-          "material": "holzfaser_dunkel",
-          "lambda": 0.042,
-          "mu": 3,
-          "rho": 160,
-          "holz_feuchte_max": 0.03
-        },
-        {
-          "id": "konterlatte",
-          "name": "Traglatte 24 × 50, senkrecht, Hinterlüftung 24 mm",
-          "art": "latte_v",
-          "dicke": 24,
-          "breite": 50,
-          "material": "holz"
-        },
-        {
-          "id": "bekleidung",
-          "name": "Rhombus-Leiste 27 × 68, Fuge 12",
-          "art": "leiste_h",
-          "dicke": 27,
-          "hoehe": 68,
-          "fuge": 12,
-          "material": "laerche"
-        }
-      ],
-      "hinterlueftet": true,
-      "daemmstufen": {
-        "schichten": {
-          "kvh": 0,
-          "daemmung": 0
-        },
-        "dicken": [
-          60,
-          80,
-          100,
-          120,
-          140,
-          160,
-          180,
-          200,
-          240
-        ],
-        "aussen": {
-          "schicht": "unterdeckplatte",
-          "dicken": [
-            60,
-            80,
-            100,
-            120,
-            140,
-            160,
-            180,
-            200
-          ]
-        }
-      },
-      "belueftung_ab": "konterlatte",
-      "freigegeben": false,
-      "ersatz": "schindel"
-    },
-    {
       "id": "schindel_einlagig",
       "name": "Keramik-Schindel auf Holz-UK, einlagig gedämmt",
       "karte": "Schindel einlagig",
@@ -368,6 +252,131 @@
       "ersatz": "schindel"
     },
     {
+      "id": "holzleiste",
+      "name": "Holzleisten auf Holz-UK",
+      "karte": "Holzleisten zweilagig",
+      "kurz": "Rhombus-Leisten mit offener Fuge, gedämmt mit Mineralwolle und Holzfaserplatte, UV-stabile Fassadenbahn hinter der Fuge.",
+      "linie": "Holz-UK mit Mineralwolle & Holzfaser",
+      "uk": "holz",
+      "achsraster_mm": 625,
+      "flaechengewicht_kg_m2": 32,
+      "rueckbau": "Leisten aus den Clips lösen, Lattung abschrauben, Fassadenbahn, Holzfaserplatte und Mineralwolle sortenrein abnehmen.",
+      "schraube": {
+        "bezeichnung": "Holzbauschraube Latte → KVH",
+        "durchmesser_mm": 6,
+        "durch": [
+          "konterlatte",
+          "fassadenbahn",
+          "unterdeckplatte"
+        ],
+        "in": "kvh",
+        "einbindung_min_mm": 50,
+        "abstand_stein_min_mm": 4,
+        "lambda": 50,
+        "abstand_mm": 300
+      },
+      "schichten": [
+        {
+          "id": "kvh",
+          "name": "KVH 60 × {d} auf FA-Verbindern",
+          "art": "staender",
+          "dicke": 60,
+          "breite": 60,
+          "material": "holz",
+          "lambda": 0.13
+        },
+        {
+          "id": "daemmung",
+          "name": "Mineralwolle WLS 032 {d} mm",
+          "art": "feld",
+          "dicke": 60,
+          "parallel": true,
+          "material": "mineralwolle",
+          "lambda": 0.032,
+          "mu": 1,
+          "kapillar": false
+        },
+        {
+          "id": "dampfbremse",
+          "name": "Dampfbremse, luftdicht verklebt",
+          "art": "platte",
+          "dicke": 1,
+          "material": "bahn",
+          "sd": 2,
+          "nur_ohne_luftdichte_innenseite": true
+        },
+        {
+          "id": "unterdeckplatte",
+          "name": "Holzfaserplatte λD 0,040 {da} mm, winddicht",
+          "art": "platte",
+          "dicke": 60,
+          "material": "holzfaser_dunkel",
+          "lambda": 0.042,
+          "mu": 3,
+          "rho": 160,
+          "holz_feuchte_max": 0.03
+        },
+        {
+          "id": "fassadenbahn",
+          "name": "Fassadenbahn UV-stabil, sd ≤ 0,05 m, winddicht",
+          "art": "platte",
+          "dicke": 1,
+          "material": "fassadenbahn",
+          "sd": 0.05
+        },
+        {
+          "id": "konterlatte",
+          "name": "Traglatte 24 × 50, senkrecht, Hinterlüftung 24 mm",
+          "art": "latte_v",
+          "dicke": 24,
+          "breite": 50,
+          "material": "holz"
+        },
+        {
+          "id": "bekleidung",
+          "name": "Rhombus-Leiste 27 × 68, Fuge 12",
+          "art": "leiste_h",
+          "dicke": 27,
+          "hoehe": 68,
+          "fuge": 12,
+          "material": "laerche"
+        }
+      ],
+      "hinterlueftet": true,
+      "daemmstufen": {
+        "schichten": {
+          "kvh": 0,
+          "daemmung": 0
+        },
+        "dicken": [
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          240
+        ],
+        "aussen": {
+          "schicht": "unterdeckplatte",
+          "dicken": [
+            60,
+            80,
+            100,
+            120,
+            140,
+            160,
+            180,
+            200
+          ]
+        }
+      },
+      "belueftung_ab": "konterlatte",
+      "freigegeben": true
+    },
+    {
       "id": "holzleiste_einlagig",
       "name": "Holzleisten auf Holz-UK, einlagig gedämmt",
       "karte": "Holzleisten einlagig",
@@ -465,7 +474,7 @@
       "belueftung_ab": "konterlatte",
       "freigegeben": true,
       "nur_mit_luftdichter_innenseite": true,
-      "ersatz": "schindel"
+      "ersatz": "holzleiste"
     },
     {
       "id": "terrakotta",
