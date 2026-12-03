@@ -252,7 +252,7 @@
       },
       "belueftung_ab": "konterlatte",
       "freigegeben": false,
-      "ersatz": "holzleiste_einlagig"
+      "ersatz": "schindel"
     },
     {
       "id": "schindel_einlagig",
@@ -362,7 +362,8 @@
         ]
       },
       "belueftung_ab": "konterlatte",
-      "freigegeben": true
+      "freigegeben": false,
+      "ersatz": "schindel"
     },
     {
       "id": "holzleiste_einlagig",
@@ -459,7 +460,8 @@
         ]
       },
       "belueftung_ab": "konterlatte",
-      "freigegeben": true
+      "freigegeben": false,
+      "ersatz": "schindel"
     },
     {
       "id": "terrakotta",
