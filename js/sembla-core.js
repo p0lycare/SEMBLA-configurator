@@ -33,6 +33,7 @@ export const AUSGLEICH_DICHTE_JE_M = 3;   // Zielpunktzahl je Meter Wandlaenge (
 export const AUSGLEICH_ACHSVERSATZ = 20;  // Abstand einer Auffuellung zur Spannachse ([A-23])
 export const DECKENANSCHLUSS_MAX_MM = 1125;  // groesster Abstand benachbarter Deckenanschluesse ([A-26])
 export const DECKENANSCHLUSS_RANDFELD = 3;   // spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
+export const DECKENANSCHLUSS_DA3_AB_FELDERN = 3;   // DA 3 (nie Feld 1) gilt erst ab dieser Rasterbreite ([A-26])
 
 export class SemblaError extends Error {}
 export class InvalidDimensionError extends SemblaError {}
@@ -1069,6 +1070,16 @@ export function normAusgleichspunkte(arr, lengthMm) {
 // weiter als 1125 mm auseinander, ebenso (`deckenanschlussLuecken`) — nie eine Achse erfunden
 // ([P-9]). Die Achsverteilung selbst wird hier weder gelesen noch beeinflusst — nur ihr Ergebnis.
 //
+// KURZE WAND (Fassung vom 2026-11-10, Felix Bauroth 06./10.11.): DA 3 („nie in Feld 1") gilt
+// erst ab DECKENANSCHLUSS_DA3_AB_FELDERN (3) Rasterfeldern. Eine kuerzere Wand (heute nur die
+// 250-mm-Wand, 2 Felder — darin ist JEDES Feld von einem Ende aus Feld 1) bekommt genau EINEN
+// Deckenanschluss je Wand (nicht je Wandende) in Feld 1, auf der Achse nach der Rangfolge oben:
+// kleinste Anschlusszahl (immer 1), dann die AEUSSERE Achse (kleinster Abstand zum naechsten
+// Wandende), bei Gleichstand der Wandanfang (kleinster Rasterindex). Dazu steht IMMER ein
+// Pruefhinweis in `validation.deckenanschluss_kurzwand` (`deckenanschlussKurzwand`) — mit Regel,
+// Grund und Klartext, damit ihn jede Oberflaeche ohne eigene Uebersetzung lesen kann. Die
+// Randbefunde (`deckenanschlussRand`) entfallen fuer solche Waende, weil DA 3 dort nicht gilt.
+//
 // Gerechnet wird bei JEDER Rechnung frisch. Das Ergebnis der Verteilung wird NICHT gespeichert
 // und NICHT als manueller Wert ausgegeben: gespeichert ist ausschliesslich ein ausdruecklich
 // gesetzter Override in `prestress.deckenanschluss_grid` ([A-27]).
@@ -1084,13 +1095,23 @@ export function normAusgleichspunkte(arr, lengthMm) {
  * jeweils die ENTFERNTESTE Achse gewaehlt, die von der zuletzt gesetzten aus noch innerhalb von
  * DECKENANSCHLUSS_MAX_MM liegt — die kleinstmoegliche Punktzahl, vollstaendig deterministisch.
  * Traegt kein Nachbar die Reichweite, wird die naechste Achse trotzdem gesetzt; die
- * Ueberschreitung meldet `deckenanschlussLuecken`. Ohne zulaessige Achse (Wand unter drei
- * Feldern, oder Achsen nur in Feld 1) entsteht KEIN Punkt — gemeldet, nicht erfunden.
+ * Ueberschreitung meldet `deckenanschlussLuecken`. Ohne zulaessige Achse (Achsen nur in
+ * Feld 1) entsteht KEIN Punkt — gemeldet, nicht erfunden. Eine Wand UNTER drei Feldern bekommt
+ * genau einen Punkt in Feld 1 (aeussere Achse, bei Gleichstand der Wandanfang), gemeldet von
+ * `deckenanschlussKurzwand`.
  * @param {number[]} [achsenK] Rasterindizes der Spannachsen (aufsteigend)
  * @param {number} [nGrid] Rasterbreite der Wand
  * @returns {number[]} gewaehlte Rasterindizes, aufsteigend
  */
 export function verteileDeckenanschluss(achsenK = [], nGrid = 0) {
+  // Kurze Wand (unter 3 Feldern): DA 3 gilt nicht — genau EIN Anschluss in Feld 1, aeussere
+  // Achse zuerst, bei Gleichstand der Wandanfang. Wand ab 3 Feldern: unveraendert (unten).
+  if (nGrid < DECKENANSCHLUSS_DA3_AB_FELDERN) {
+    const aussen = (k) => Math.min(k, nGrid - 1 - k);
+    const K = [...new Set(achsenK)].filter((k) => k >= 0 && k <= nGrid - 1)
+      .sort((a, b) => aussen(a) - aussen(b) || a - b);
+    return K.length ? [K[0]] : [];
+  }
   const Z = [...new Set(achsenK)].sort((a, b) => a - b).filter((k) => k >= 1 && k <= nGrid - 2);
   if (!Z.length) return [];
   const R = DECKENANSCHLUSS_RANDFELD;
@@ -1138,6 +1159,8 @@ function deckenanschlussKette(A) {
  * @returns {Array<{ende:"links"|"rechts",grund:string,k:number|null,feld:number|null}>}
  */
 export function deckenanschlussRand(punkteK = [], nGrid = 0) {
+  // DA 3 gilt erst ab drei Feldern — die kurze Wand meldet `deckenanschlussKurzwand`.
+  if (nGrid < DECKENANSCHLUSS_DA3_AB_FELDERN) return [];
   const P = [...new Set(punkteK)].sort((a, b) => a - b);
   const R = DECKENANSCHLUSS_RANDFELD;
   const befunde = [];
@@ -1151,6 +1174,40 @@ export function deckenanschlussRand(punkteK = [], nGrid = 0) {
     }
   }
   return befunde;
+}
+
+/**
+ * Pruefhinweis der KURZEN Wand ([A-26], Fassung 2026-11-10): unter
+ * DECKENANSCHLUSS_DA3_AB_FELDERN Feldern gilt DA 3 nicht, und es gibt genau EINEN Anschluss je
+ * Wand in Feld 1. Reine Funktion fuer BEIDE Pfade (Verteilung und Override). Fuer Waende ab drei
+ * Feldern immer leer. Der Eintrag ist bewusst SELBSTBESCHREIBEND (`regel`, `grund`, `text`),
+ * damit ihn jede Oberflaeche (Modul 1, Geschossplan) generisch zeigen kann:
+ *   `feld_1`           — genau ein Anschluss in Feld 1 (der Regelfall, zu pruefen),
+ *   `keine_spannachse` — die Wand traegt keine Spannachse, also keinen Anschluss,
+ *   `mehrere`          — ein Override setzt mehr als einen Anschluss (nichts wird entfernt).
+ * Die Punktliste wird dadurch NICHT veraendert.
+ * @param {number[]} [punkteK] Rasterindizes der Deckenanschlusspunkte
+ * @param {number} [nGrid] Rasterbreite der Wand
+ * @returns {Array<{regel:string,grund:string,laenge_grid:number,punkte:number[],text:string}>}
+ */
+export function deckenanschlussKurzwand(punkteK = [], nGrid = 0) {
+  if (nGrid >= DECKENANSCHLUSS_DA3_AB_FELDERN) return [];
+  const P = [...new Set(punkteK)].sort((a, b) => a - b);
+  const wand = `Kurze Wand (${nGrid} Felder, ${nGrid * GRID} mm)`;
+  let grund, text;
+  if (!P.length) {
+    grund = "keine_spannachse";
+    text = `${wand}: keine Spannachse für den Deckenanschluss – Anschluss prüfen`;
+  } else if (P.length === 1) {
+    grund = "feld_1";
+    text = `${wand}: ein Deckenanschluss je Wand in Feld 1 (Rasterachse ${P[0]}) – `
+      + `DA 3 gilt erst ab 3 Feldern; Anschluss prüfen`;
+  } else {
+    grund = "mehrere";
+    text = `${wand}: ${P.length} Deckenanschlüsse gesetzt (Rasterachsen ${P.join(", ")}) – `
+      + `vorgesehen ist genau einer je Wand; Auswahl prüfen`;
+  }
+  return [{ regel: "A-26", grund, laenge_grid: nGrid, punkte: P, text }];
 }
 
 /**
@@ -1258,10 +1315,27 @@ const LEGE_SCHRITTE = 5000;
  * @param {Array<Array<[number,number]>>} cutsJeLage je Lage die zusammenhaengenden Abschnitte
  * @returns {Array<Array<number[]>>} je Lage je Abschnitt die Steinfolge
  */
-function legeVerband(cutsJeLage) {
+function legeVerband(cutsJeLage) { return legeVerbandErg(cutsJeLage).verband; }
+
+/**
+ * [G-21] Fugen an den Stellen, an denen zwei Abschnitte einer Lage AUFEINANDERSTOSSEN. Das gibt es
+ * nur beim Brueckenstein eines T-Anschlusses (fester Abschnitt neben dem Rest der Lage); ohne
+ * T-Anschluss liegen zwischen zwei Abschnitten immer Oeffnung, Stufe oder Aussparung — die Menge
+ * ist dann leer und alles bleibt bit-gleich.
+ * @param {Array<[number,number]>} cuts aufsteigend
+ * @returns {Set<number>}
+ */
+function randFugen(cuts) {
+  const js = new Set();
+  for (let i = 0; i + 1 < cuts.length; i++) if (cuts[i][1] === cuts[i + 1][0]) js.add(cuts[i][1]);
+  return js;
+}
+
+/** Wie `legeVerband`, meldet zusaetzlich, ob der Verband kreuzfugenfrei gelegt werden konnte. */
+function legeVerbandErg(cutsJeLage) {
   const L = cutsJeLage.length;
   const fugen = (cuts, comps) => {
-    const js = new Set();
+    const js = randFugen(cuts);
     cuts.forEach(([s], i) => { for (const j of segJoints(s, comps[i])) js.add(j); });
     return js;
   };
@@ -1293,8 +1367,11 @@ function legeVerband(cutsJeLage) {
     const memo = li + "|" + [...prev].sort((a, b) => a - b).join(",");
     if (sackgasse.has(memo)) return false;
     const cuts = cutsJeLage[li];
+    // [G-21] Feste Fugen neben einem Brueckenstein duerfen der Lage darunter nicht fluchten.
+    const rand = randFugen(cuts);
+    const randFrei = ![...rand].some(j => prev.has(j));
     const je = cuts.map(([s, e]) => varianten(s, e - s, prev));
-    if (je.every(v => v.length)) {
+    if (randFrei && je.every(v => v.length)) {
       // Kombinationen lexikographisch in Vorzugsreihenfolge (erster Abschnitt aussen)
       const idx = new Array(cuts.length).fill(0);
       for (;;) {
@@ -1310,7 +1387,7 @@ function legeVerband(cutsJeLage) {
     sackgasse.add(memo);
     return false;
   };
-  if (suche(0, new Set())) return loesung;
+  if (suche(0, new Set())) return { verband: loesung, kreuzfugenfrei: true };
   // Keine kreuzfugenfreie Kombination (oder Schrittgrenze erreicht): bisherige Gierwahl, die
   // Kreuzfugen werden gemeldet.
   const gier = []; let prev = new Set();
@@ -1319,7 +1396,7 @@ function legeVerband(cutsJeLage) {
     gier.push(comps);
     prev = fugen(cuts, comps);
   }
-  return gier;
+  return { verband: gier, kreuzfugenfrei: false };
 }
 
 function balancedFill(a, b, maxstep) {
@@ -1338,8 +1415,8 @@ function balancedFill(a, b, maxstep) {
  * und ohne Oeffnung bis zur Oberkante ist das genau die OBERSTE Lage — mit Ausgleichslage
  * ([G-13]) also diese, denn sie ist die oberste gebaute Lage unter dem oberen Anschluss. Mit
  * Staffelung ist es die lokale Oberkante; ein Stein, der an einer Stufe teilweise ueberbaut ist,
- * ist kein Kopfstein. Gelesen wird der VOLLSTAENDIGE Verband ([G-11], vor dem Aussparen der
- * Verzahnungsbereiche). Kopfsteine ueberlappen sich nie (ein Stein unter einem anderen waere
+ * ist kein Kopfstein. Gelesen wird der REALE Verband ([G-11], nach dem Aussparen der
+ * Verzahnungsbereiche); ein Verzahnungsfeld gilt in `occ` als belegt. Kopfsteine ueberlappen sich nie (ein Stein unter einem anderen waere
  * ueberbaut). Ergebnis: Rasterintervalle [a,b), aufsteigend nach a.
  */
 function kopfsteine(courses, occ, L) {
@@ -1357,7 +1434,7 @@ function kopfsteine(courses, occ, L) {
 
 /**
  * [V-11] Stapelwand (Felix Bauroth, 29.10.2026): eine Wand NUR aus i2 (bzw. nur aus i3), deren
- * Steine direkt und OHNE Versatz uebereinander stehen. Geprueft am VOLLSTAENDIGEN Verband: jede
+ * Steine direkt und OHNE Versatz uebereinander stehen. Geprueft am REALEN Verband ([G-11]): jede
  * Rasterzelle wird in allen Lagen von demselben Steinintervall belegt, und alle Steine haben
  * dieselbe Breite. Liefert 2 (i2-Stapel), 3 (i3-Stapel) oder 0 (kein Stapel).
  */
@@ -1639,8 +1716,10 @@ function normSteps(steps, lengthMm, maxHoeheMm) {
 // zweiten Lage die Steine fehlen — Zweck ist das konstruktive Ineinandergreifen rechtwinklig
 // kreuzender Einzelwaende. Die Startparitaet (0 = unterste Lage ausgespart, 1 = erst die zweite
 // Lage ausgespart) ist frei waehlbar und bleibt ueber alle Lagen identisch.
-// [G-11] Die Vorspannachsen werden aus dem VOLLSTAENDIGEN Steinverband berechnet, OHNE die
-// Verzahnungsaussparungen — Vorspannung bleibt also bitgleich.
+// [G-11] (Fassung 06.11.2026) Die Spannachsen werden aus dem REAL gelegten Verband verteilt
+// (nach der Aussparung), damit [V-2] fuer genau die Steine gilt, die gebaut werden. Segmente und
+// Stangenstuecke einer Achse entstehen aus der Rasterbelegung, in der das Verzahnungsfeld als
+// belegt gilt — sie haengen nicht an der Verzahnung.
 
 /**
  * Normalisiert und validiert Verzahnungsbereiche.
@@ -1689,6 +1768,167 @@ export function normInterlocks(arr, N, openings = []) {
     }
   }
   return { interlocks: out, fehler };
+}
+
+// ---------- T-Anschluss: Brueckenstein ueber dem Verzahnungsfeld ([G-21]) ----------
+// Liegt ein Verzahnungsbereich der Breite 1 (Feld F) NICHT am Wandende, ist die Wand die
+// DURCHLAUFENDE Wand eines T-Anschlusses. In den Luecken-Lagen sitzt in F der Stein P der
+// Partnerwand; seine Kanten sind senkrechte Fugen. Laegen die Stossfugen der vollen Lagen ebenfalls
+// an einer Kante von F, liefe dort eine Fuge durch ALLE Lagen — ein stumpfer Stoss statt einer
+// Verzahnung (Felix Bauroth, 02.12.2026). Darum ueberbrueckt in jeder vollen Lage ein Stein F:
+//   * Normalfall MITTIG: i3 ueber F-1, F, F+1 (keine Stossfuge an einer Kante von F);
+//   * Ausweichfall WECHSELSEITIG: der Brueckenstein (i3, sonst i2) liegt von voller Lage zu
+//     voller Lage abwechselnd links bzw. rechts ueber F, F liegt an seinem Ende — seine Fuge
+//     steht dann ueber der Fuge neben P (Pruefhinweis).
+// Eine Variante GEHT AUF, wenn neben jedem Brueckenstein keine verbotene Restbreite ([G-6],
+// FORBIDDEN_N) bleibt; bevorzugt wird die, mit der der ganze Verband kreuzfugenfrei liegt ([G-5]).
+// Daraus folgt bei einem Abstand d (Raster zwischen F und dem nahen Wandende): mittig laesst
+// d - 1 Raster Rest, verboten bei d = 2 und d = 5 -> wechselseitig. Bleibt schon in den
+// Luecken-Lagen neben P eine verbotene Restbreite (d = 1, d = 4) oder geht keine Variante auf
+// (z. B. Oeffnung direkt neben F), ist das ein FEHLER (validation.t_anschluss_fehler).
+// Eine Ecke (Bereich am Wandende), breitere Bereiche und die abzweigende Wand sind nicht betroffen.
+
+/** Varianten in Vorzugsreihenfolge: mittig, dann wechselseitig i3, i2, gemischt. */
+const T_VARIANTEN = Object.freeze([
+  { variante: "mittig", links: 3, rechts: 3 },
+  ...[[3, 3], [2, 2], [3, 2], [2, 3]].flatMap(([a, b]) => ["links", "rechts"].map(z =>
+    ({ variante: "wechselseitig", links: a, rechts: b, zuerst: z }))),
+]);
+/** Hoechstzahl gepruefter Kombinationen bzw. Verbandslaeufe (Schutz bei vielen T-Anschluessen). */
+const T_KOMBI_MAX = 4096;
+const T_VERBAND_MAX = 16;
+
+/** Ist der Bereich der T-Anschluss einer durchlaufenden Wand ([G-21])? */
+export function istTAnschluss(il, N) {
+  return !!il && il.g0 > 0 && il.g1 < N && il.g1 - il.g0 === 1;
+}
+
+/** Brueckenstein [b0, b1) der j-ten vollen Lage einer Variante. */
+function tBruecke(il, v, j) {
+  if (v.variante === "mittig") return [il.g0 - 1, il.g1 + 1];
+  const seite = j % 2 === 0 ? v.zuerst : (v.zuerst === "links" ? "rechts" : "links");
+  return seite === "links" ? [il.g1 - v.links, il.g1] : [il.g0, il.g0 + v.rechts];
+}
+
+/** Abschnitt einer Lage, der [a, b) ganz enthaelt (oder null). */
+function abschnittMit(cuts, a, b) {
+  for (const c of cuts) if (c[0] <= a && b <= c[1]) return c;
+  return null;
+}
+
+/**
+ * [G-21] Legt die Brueckensteine aller T-Anschluesse in die vollen Lagen und den Verband darum.
+ * @param {Array<{g0:number,g1:number,start_parity:number}>} interlocks gueltige Bereiche
+ * @param {Array<Array<[number,number]>>} cutsJeLage Abschnitte je Lage NACH dem Aussparen
+ * @param {number} N Wandlaenge in Rastern
+ * @returns {null|{cuts:Array<Array<[number,number]>>, verband:any, t_anschluss:any[], fehler:any[]}}
+ *   null, wenn die Wand keinen T-Anschluss hat (dann bleibt alles wie bisher).
+ */
+function tAnschlussVerband(interlocks, cutsJeLage, N) {
+  const T = interlocks.filter(il => istTAnschluss(il, N));
+  if (!T.length) return null;
+  const L = cutsJeLage.length;
+  const fehler = [], aktiv = [];
+  for (const il of T) {
+    const voll = [], luecke = [];
+    for (let li = 0; li < L; li++) {
+      if (li % 2 === il.start_parity) {
+        // Luecken-Lage: neben P darf keine verbotene Restbreite bleiben ([G-6]).
+        for (const [s, e] of cutsJeLage[li]) {
+          if ((e === il.g0 || s === il.g1) && FORBIDDEN_N.has(e - s))
+            luecke.push({ lage: li, start_grid: s, breite_grid: e - s });
+        }
+      } else if (abschnittMit(cutsJeLage[li], il.g0, il.g1)) voll.push(li);
+    }
+    const kopf = { g0: il.g0, g1: il.g1, start_parity: il.start_parity };
+    if (luecke.length) { fehler.push({ ...kopf, grund: "luecke_restbreite", segmente: luecke }); continue; }
+    if (!voll.length) continue;
+    // Lokal: passt der Brueckenstein in jeder vollen Lage, ohne eine verbotene Restbreite?
+    const passend = T_VARIANTEN.filter(v => voll.every((li, j) => {
+      const [b0, b1] = tBruecke(il, v, j);
+      const c = abschnittMit(cutsJeLage[li], il.g0, il.g1);
+      return c[0] <= b0 && b1 <= c[1] && !FORBIDDEN_N.has(b0 - c[0]) && !FORBIDDEN_N.has(c[1] - b1);
+    }));
+    if (!passend.length) {
+      const c = abschnittMit(cutsJeLage[voll[0]], il.g0, il.g1);
+      fehler.push({ ...kopf, grund: "kein_brueckenstein", lage: voll[0],
+        abstand_links: il.g0 - c[0], abstand_rechts: c[1] - il.g1 });
+      continue;
+    }
+    aktiv.push({ il, voll, passend });
+  }
+  /** Abschnitte mit allen Brueckensteinen einer Kombination, oder null, wenn sie nicht aufgeht. */
+  const baue = (wahl) => {
+    const cuts = cutsJeLage.map(c => c.map(x => [x[0], x[1]]));
+    const fest = cutsJeLage.map(() => new Set());
+    for (let i = 0; i < aktiv.length; i++) {
+      const a = aktiv[i], v = a.passend[wahl[i]];
+      for (let j = 0; j < a.voll.length; j++) {
+        const li = a.voll[j];
+        const [b0, b1] = tBruecke(a.il, v, j);
+        const c = cuts[li].find(x => !fest[li].has(x[0]) && x[0] <= b0 && b1 <= x[1]);
+        if (!c) return null;
+        const neu = [];
+        for (const x of cuts[li]) {
+          if (x !== c) { neu.push(x); continue; }
+          if (b0 > x[0]) neu.push([x[0], b0]);
+          neu.push([b0, b1]);
+          if (x[1] > b1) neu.push([b1, x[1]]);
+        }
+        cuts[li] = neu;
+        fest[li].add(b0);
+      }
+    }
+    for (let li = 0; li < L; li++) {
+      if (!fest[li].size) continue;
+      for (let k = 0; k < cuts[li].length; k++) {
+        const [s, e] = cuts[li][k];
+        if (fest[li].has(s)) continue;
+        const nachbar = (k > 0 && cuts[li][k - 1][1] === s) || (k + 1 < cuts[li].length && cuts[li][k + 1][0] === e);
+        if (nachbar && FORBIDDEN_N.has(e - s)) return null;
+      }
+    }
+    return cuts;
+  };
+  let wahlOk = null, cutsOk = null, erg = null, erste = null;
+  if (aktiv.length) {
+    const wahl = new Array(aktiv.length).fill(0);
+    let kombis = 0, laeufe = 0;
+    for (;;) {
+      if (++kombis > T_KOMBI_MAX) break;
+      const cuts = baue(wahl);
+      if (cuts) {
+        const r = legeVerbandErg(cuts);
+        if (!erste) erste = { wahl: wahl.slice(), cuts, r };
+        if (r.kreuzfugenfrei) { wahlOk = wahl.slice(); cutsOk = cuts; erg = r; break; }
+        if (++laeufe >= T_VERBAND_MAX) break;
+      }
+      let i = aktiv.length - 1;
+      while (i >= 0 && wahl[i] === aktiv[i].passend.length - 1) { wahl[i] = 0; i--; }
+      if (i < 0) break;
+      wahl[i]++;
+    }
+    if (!wahlOk && erste) { wahlOk = erste.wahl; cutsOk = erste.cuts; erg = erste.r; }
+  }
+  const tAnschluss = [];
+  if (wahlOk) {
+    aktiv.forEach((a, i) => {
+      const v = a.passend[wahlOk[i]];
+      tAnschluss.push({ g0: a.il.g0, g1: a.il.g1, start_parity: a.il.start_parity,
+        variante: v.variante,
+        bruecken: a.voll.map((li, j) => { const [b0, b1] = tBruecke(a.il, v, j);
+          return { lage: li, g0: b0, g1: b1, typ: b1 - b0 === 2 ? "i2" : "i3" }; }) });
+    });
+  } else {
+    for (const a of aktiv) {
+      const c = abschnittMit(cutsJeLage[a.voll[0]], a.il.g0, a.il.g1);
+      fehler.push({ g0: a.il.g0, g1: a.il.g1, start_parity: a.il.start_parity, grund: "kein_brueckenstein",
+        lage: a.voll[0], abstand_links: a.il.g0 - c[0], abstand_rechts: c[1] - a.il.g1 });
+    }
+  }
+  fehler.sort((p, q) => p.g0 - q.g0);
+  const cuts = cutsOk || cutsJeLage;
+  return { cuts, verband: erg ? erg.verband : legeVerband(cuts), t_anschluss: tAnschluss, fehler };
 }
 
 /**
@@ -1741,9 +1981,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     for (let k = 0; k < N; k++) { const present = topLage[k] > li; if (present) { if (s === null) s = k; } else if (s !== null) { runs.push([s, k]); s = null; } }
     if (s !== null) runs.push([s, N]); return runs; };
 
-  // ---- Erster Durchgang: VOLLSTAENDIGER Steinverband (Basis fuer occ und Vorspannung) ----
-  // [G-11] Die Spannachsen werden aus dem VOLLSTAENDIGEN Steinverband berechnet, OHNE die
-  // Verzahnungsaussparungen. Dieser erste Durchgang laeuft IMMER — auch bei Verzahnungsbereichen.
+  // ---- Erster Durchgang: VOLLSTAENDIGER Steinverband (Basis fuer occ = Rasterbelegung) ----
+  // Dieser erste Durchgang laeuft IMMER — auch bei Verzahnungsbereichen. Ohne Verzahnung ist er
+  // zugleich der reale Verband, aus dem die Spannachsen verteilt werden ([G-11]).
   const courses = [];
   const rigidLagen = []; const invalidSegments = [];
   const cutsVoll = [];
@@ -1797,32 +2037,29 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       stones, joints_grid: [...joints].sort((a, b) => a - b) });
   }
 
-  // `occ`, `steinIvVoll` und `kopfVoll` basieren auf dem VOLLSTAENDIGEN Verband (vor dem Aussparen) — [G-11].
+  // [G-11] `occ` ist die RASTERBELEGUNG der Wandflaeche (Lage x Rasterzelle, ohne Oeffnungen und
+  // ueber Stufen) — gebildet VOR dem Aussparen. Ein Verzahnungsfeld gilt darin als BELEGT: in den
+  // ausgesparten Lagen liegt dort der Stein der Partnerwand, und eine Spannachse im Feld laeuft
+  // durch beide Waende ([A-33]). Aus `occ` entstehen Segmente und Stangenstuecke; sie haengen
+  // damit nicht an der Verzahnung.
   const occ = []; for (let r = 0; r < L; r++) occ.push(new Array(N).fill(false));
-  const steinIvVoll = [];
   for (const c of courses) for (const st of c.stones) {
-    const a = st.x0 / GRID, b = st.x1 / GRID;
-    for (let cc = a; cc < b; cc++) occ[c.lage][cc] = true;
-    steinIvVoll.push([a, b]);
+    for (let cc = st.x0 / GRID; cc < st.x1 / GRID; cc++) occ[c.lage][cc] = true;
   }
-  // [V-3]/[V-11]/[V-12] Die KOPFSTEINE (oberste Lage bzw. lokale Oberkante) tragen die
-  // Grundachsen — VOR dem Aussparen! Aufsteigend sortiert: erster/letzter Kopfstein ([V-11]).
-  const kopfVoll = kopfsteine(courses, occ, L);
-  // [V-11] i2-Stapel (beide Kammern) bzw. i3-Stapel (eine Achse mittig) — am Vollverband.
-  const stapel = stapelBreite(steinIvVoll, N);
 
   // ---- Zweiter Durchgang: Aussparung fuer Verzahnungsbereiche ([G-10]) ----
   // Bei gültigen Verzahnungsbereichen wird das Tiling DETERMINISTISCH NEU GERECHNET: die
   // Bereiche werden wie Luecken aus den runs/cuts herausgeschnitten, bevor `pickTiling` laeuft.
   // So endet kein Stein im Bereich und der verbleibende Verband wird deterministisch neu gelegt.
-  // Stoßfugen und occ bleiben beim vollstaendigen Verband — Vorspannung bleibt bitgleich ([G-11]).
+  // `occ` (Rasterbelegung) bleibt unberuehrt; die Achsverteilung liest danach den REALEN Verband ([G-11]).
   const interlockInvalidSegments = [];
+  // [G-21] T-Anschluesse: gewaehlte Variante je Bereich bzw. Fehler (nur mit T-Anschluss gesetzt).
+  let tAnschluss = null, tAnschlussFehler = null;
   if (IL.interlocks.length) {
     // [G-5] Der REALE Verband wird LAGENUEBERGREIFEND neu gelegt — auch die nicht ausgesparten
     // Lagen. Sonst blieben sie aus dem Vollverband stehen und ihre Fugen fluchteten mit der
     // darunter neu gelegten, verkuerzten Lage (#143).
-    // [G-11] bleibt unberuehrt: `occ`, `steinIvVoll` und `kopfVoll` stehen oben bereits aus dem
-    // VOLLSTAENDIGEN Verband fest und werden hier nicht mehr angefasst.
+    // [G-11] Die Achsverteilung unten liest diesen REALEN Verband; `occ` steht oben bereits fest.
     const cutsJeLage = [];
     for (let li = 0; li < L; li++) {
       // cuts aus dem vollstaendigen Verband holen (gleicher Weg wie oben)
@@ -1861,11 +2098,18 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       }
       cutsJeLage.push(cuts);
     }
+    // [G-21] T-Anschluss: Brueckensteine in den vollen Lagen (nur mit T-Anschluss; sonst null).
+    const TA = tAnschlussVerband(IL.interlocks, cutsJeLage, N);
+    if (TA) {
+      tAnschluss = TA.t_anschluss; tAnschlussFehler = TA.fehler;
+      for (let li = 0; li < L; li++) cutsJeLage[li] = TA.cuts[li];
+    }
     // [G-5] Neues Tiling ueber ALLE Lagen gemeinsam — auch die unterste Lage muss der Lage
     // darueber einen kreuzfugenfreien Ausweg lassen (`legeVerband`).
-    const verband = legeVerband(cutsJeLage);
+    const verband = TA ? TA.verband : legeVerband(cutsJeLage);
     for (let li = 0; li < L; li++) {
-      const stones = []; const joints = new Set();
+      // [G-21] Fugen neben einem Brueckenstein sind reale Steinberuehrungen (ohne T leer).
+      const stones = []; const joints = randFugen(cutsJeLage[li]);
       cutsJeLage[li].forEach(([s], i) => {
         const comp = verband[li][i];
         for (const j of segJoints(s, comp)) joints.add(j);
@@ -1881,6 +2125,63 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // zusammenhaengenden Abschnitts).
       courses[li].joints_grid = [...joints].sort((a, b) => a - b);
     }
+  }
+
+  // [G-11] Fassung 06.11.2026 (Miro R03, Felix Bauroth): Die Spannachsen werden aus dem REAL
+  // GELEGTEN Verband verteilt — NACH der Verzahnungsaussparung. Seit [G-5]/#143 legt der Kern mit
+  // Verzahnung einen anderen Verband als ohne; aus dem Vollverband gerechnet blieben Steine des
+  // realen Verbands ohne Achse ([V-2] MUSS verletzt). Ohne Verzahnung ist der reale Verband der
+  // Vollverband — bit-gleich zum Stand davor.
+  const steinIv = [];
+  for (const c of courses) for (const st of c.stones) steinIv.push([st.x0 / GRID, st.x1 / GRID]);
+  // [V-3]/[V-11]/[V-12] Die KOPFSTEINE (oberste Lage bzw. lokale Oberkante) tragen die
+  // Grundachsen. Aufsteigend sortiert: erster/letzter Kopfstein ([V-11]). Ueber einem Stein, der
+  // unter einem Verzahnungsfeld liegt, ist die Zelle belegt (`occ`) — er ist kein Kopfstein.
+  const kopf = kopfsteine(courses, occ, L);
+  // [V-11] i2-Stapel (beide Kammern) bzw. i3-Stapel (eine Achse mittig).
+  const stapel = stapelBreite(steinIv, N);
+
+  // [G-22] Oben offene Durchbrueche (Felix Bauroth 02.12.2026). Ein Durchbruch (`art:
+  // 'durchbruch'`, Tuer/Fenster nie) ist OBEN OFFEN, wenn ueber ihm keine Steinreihe mehr liegt:
+  // in seinen Rasterspalten ist ab Lage l1 keine Zelle belegt (`occ`; die Ausgleichslage zaehlt
+  // als Lage). Nur fuer diese gelten [G-22]/[V-13]/[A-34]; ein Durchbruch MIT Steinen darueber
+  // bleibt bei den bisherigen Regeln und wird als „nicht geregelt" benannt. Ohne Durchbruch
+  // sind beide Listen leer und alles unten bit-gleich.
+  const dbDict = (op) => ({ g0: op.g0, g1: op.g1, l0: op.l0, l1: op.l1 });
+  const obenOffen = (op) => {
+    for (let k = op.g0; k < op.g1; k++) for (let r = op.l1; r < L; r++) if (occ[r][k]) return false;
+    return true;
+  };
+  const dbOffen = [], dbZu = [];
+  for (const op of openings) if (op.art === "durchbruch") (obenOffen(op) ? dbOffen : dbZu).push(op);
+  const dbSort = (a, b) => a.g0 - b.g0 || a.g1 - b.g1 || a.l0 - b.l0 || a.l1 - b.l1;
+  dbOffen.sort(dbSort); dbZu.sort(dbSort);
+  // [G-22] Steg zwischen zwei BENACHBARTEN oben offenen Durchbruechen (lichte Breite w Felder).
+  // Gleiche Unterkante (beide oben offen => dieselben Lagen): w = 2 unbaubar, w = 3 Kandidat fuer
+  // die Mittelachse [V-13], w = 4 bleibt [G-6] (FORBIDDEN_N), w = 5 Pruefhinweis (i2 am
+  // Durchbruch). Versetzte Unterkante: regulaer + Pruefhinweis. Der Steg muss in jeder seiner
+  // Lagen GENAU der Abschnitt [A.g1, B.g0) sein — sonst (z. B. Staffelung im Steg, weitere
+  // Oeffnung) ist es kein Steg im Sinn der Regel und bleibt ohne Befund.
+  const stegBefunde = [], v13Stege = [];
+  for (let i = 0; i + 1 < dbOffen.length; i++) {
+    const A = dbOffen[i], B = dbOffen[i + 1];
+    const s = A.g1, e = B.g0, w = e - s;
+    if (w !== 2 && w !== 3 && w !== 5) continue;
+    const pos = { g0: s, g1: e, breite_grid: w, links: dbDict(A), rechts: dbDict(B) };
+    if (A.l0 !== B.l0) { stegBefunde.push({ grund: "versetzt", ...pos }); continue; }
+    let sauber = true;
+    for (let li = A.l0; li < L && sauber; li++) sauber = cutsVoll[li].some(([a, b]) => a === s && b === e);
+    if (!sauber) continue;
+    if (w === 2) { stegBefunde.push({ grund: "zwei_felder", ...pos, unbaubar: true }); continue; }
+    if (w === 5) { stegBefunde.push({ grund: "fuenf_felder", ...pos }); continue; }
+    // w = 3: genau ein i3 je Steglage (realer Verband, [G-11]) — sonst regulaer + Hinweis.
+    let einI3 = true;
+    for (let li = A.l0; li < L && einI3; li++) {
+      const st = courses[li].stones.filter((x) => x.x0 < e * GRID && x.x1 > s * GRID);
+      einI3 = st.length === 1 && st[0].type === "i3" && st[0].x0 === s * GRID && st[0].x1 === e * GRID;
+    }
+    if (einI3) v13Stege.push({ s, A, B, pos });
+    else stegBefunde.push({ grund: "drei_felder_regulaer", ursache: "kein_i3", ...pos });
   }
 
   // [G-5] Fugenversatz benachbarter Lagen — geprueft auf dem REALEN Verband, also NACH der
@@ -1937,9 +2238,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   // ist und [V-4] mindestens 2 Raster erlaubt. Das verletzt weder [V-2] (jeder Stein, der die Mitte
   // enthaelt, enthaelt auch Feld 1 oder Feld 3 — kein Stein ist schmaler als 2 Raster) noch [V-4]
   // (der Abstand Feld 1 -> Feld 3 ist 2, die Abstaende nach aussen werden nur kleiner).
-  // [G-11] Steinabdeckung basiert auf dem VOLLSTAENDIGEN Verband (steinIvVoll, vor dem Aussparen).
+  // [G-11] Steinabdeckung am REALEN Verband (steinIv, nach dem Aussparen).
   // Deterministische Reihenfolge fuer den Stabbing-Greedy: nach rechtem, dann linkem Rand.
-  steinIvVoll.sort((p, q) => (p[1] - q[1]) || (p[0] - q[0]));
+  steinIv.sort((p, q) => (p[1] - q[1]) || (p[0] - q[0]));
   /** Wird das Rasterintervall [a,b) von mindestens einer Achse aus `S` durchgangen? */
   const gehalten = (S, a, b) => { for (let k = a; k < b; k++) if (S.has(k)) return true; return false; };
 
@@ -1950,58 +2251,83 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     // Verletzungen der Muss-Regel [V-2] werden unten sichtbar gemeldet.
     colArr = PS.columns_grid.filter(k => k >= 0 && k < N).sort((a, b) => a - b);
   } else {
-    // [V-3]/[V-11] Grundachsen: allein aus den Kopfsteinen (vollstaendiger Verband, [G-11]).
+    // [V-3]/[V-11] Grundachsen: allein aus den Kopfsteinen (realer Verband, [G-11]).
     // Mitte jedes i3; bei einem i2 am Wandanfang die 2. Rasterachse, bei einem i2 am Wandende
     // die 2. Rasterachse von rechts; im i2-Stapel beide Kammern.
     //
     // [V-5] ist abgeloest: `PS.start_axis_grid` wird hier NICHT gelesen. Das Feld bleibt im
     // Datenmodell erhalten (normPrestress fuehrt es unveraendert weiter), damit gespeicherte
     // Projekte lesbar bleiben — es ist unwirksamer Altbestand.
-    const colSet = grundachsen(kopfVoll, N, stapel);
-    // Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
-    const schutz = new Set();
-    // [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
-    for (const op of openings) { if (op.g0 - 1 >= 0) schutz.add(op.g0 - 1); if (op.g1 <= N - 1) schutz.add(op.g1); }
-    // [V-7] Stufenkanten: an jeder Höhenstufe ein Strang beidseitig der Kante.
-    for (let k = 0; k < N - 1; k++) { if (topLage[k] !== topLage[k + 1]) { schutz.add(k); schutz.add(k + 1); } }
-    for (const k of schutz) colSet.add(k);
-    // [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
-    const kopfI3 = new Array(N).fill(-1);
-    for (const [a, b] of kopfVoll) if (b - a === 3) for (let k = a; k < b; k++) kopfI3[k] = a;
-    // [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
-    // Stabbing-Greedy ueber alle Steine. Gesetzt wird die RECHTESTE Zelle des Steins, die in
-    // KEINEM i3-Kopfstein liegt (sie laesst die i3 der obersten Lage mittig, [V-12] „bevorzugt
-    // in der Mitte"). Liegen alle Zellen in i3-Kopfsteinen, wird der Kopfstein, der dem WANDENDE
-    // am naechsten liegt (Gleichstand: der linke), in Feld 1 UND Feld 3 gespannt — KKI 2 „im
-    // ersten i3 doppelt in Feld 1 und Feld 3". Rein additiv; die Mitte raeumt erst [V-12] ab.
-    for (const [a, b] of steinIvVoll) {
-      if (gehalten(colSet, a, b)) continue;
-      let frei = -1;
-      for (let k = b - 1; k >= a; k--) if (kopfI3[k] < 0) { frei = k; break; }
-      if (frei >= 0) { colSet.add(frei); continue; }
-      let ziel = -1, zielD = Infinity;
-      for (let k = a; k < b; k++) {
-        const s0 = kopfI3[k], d = Math.min(s0, N - (s0 + 3));
-        if (d < zielD || (d === zielD && s0 < ziel)) { zielD = d; ziel = s0; }
+    // [V-13] Die Auto-Verteilung als Funktion der aktiven 3-Felder-Stege: ohne Steg genau der
+    // bisherige Ablauf (bit-gleich). `ohneG1`/`ohneG0` = Durchbrueche, deren stegseitige Kante
+    // keine [V-8]-Zusatzachse bekommt.
+    const autoAchsen = (stege) => {
+      const ohneG1 = new Set(stege.map((x) => x.A)), ohneG0 = new Set(stege.map((x) => x.B));
+      const colSet = grundachsen(kopf, N, stapel);
+      // Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
+      const schutz = new Set();
+      // [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
+      // [V-13] Ausnahme im 3-Felder-Steg: die STEGSEITIGEN Kanten der beiden Durchbrueche
+      // bekommen keine Zusatzachse — der Steg traegt genau EINE Achse mittig.
+      for (const op of openings) {
+        if (op.g0 - 1 >= 0 && !ohneG0.has(op)) schutz.add(op.g0 - 1);
+        if (op.g1 <= N - 1 && !ohneG1.has(op)) schutz.add(op.g1);
       }
-      colSet.add(ziel); colSet.add(ziel + 2);
-    }
-    // [V-4] Obergrenze: verbleibende Luecken > max_span_grid balanciert auffuellen (rein additiv,
-    // die Abdeckung aus [V-2] bleibt dabei zwingend erhalten).
-    const roh = [...colSet].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
-    const fin = new Set(roh);
-    for (let i = 0; i + 1 < roh.length; i++) {
-      if (roh[i + 1] - roh[i] > maxSpan) for (const c of balancedFill(roh[i], roh[i + 1], maxSpan)) fin.add(c);
-    }
-    // [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3. Traegt
-    // er eine Achse in Feld 1 oder Feld 3, wird die Gegenseite ergaenzt und die Mitte entfernt,
-    // sofern sie nicht geschuetzt ist und [V-4] mindestens 2 Raster erlaubt (sonst bleiben alle
-    // drei Felder belegt — auch das ist symmetrisch).
-    for (const [a, b] of kopfVoll) {
-      if (b - a !== 3) continue;
-      if (!fin.has(a) && !fin.has(a + 2)) continue;
-      fin.add(a); fin.add(a + 2);
-      if (fin.has(a + 1) && !schutz.has(a + 1) && maxSpan >= 2) fin.delete(a + 1);
+      // [V-7] Stufenkanten: an jeder Höhenstufe ein Strang beidseitig der Kante.
+      for (let k = 0; k < N - 1; k++) { if (topLage[k] !== topLage[k + 1]) { schutz.add(k); schutz.add(k + 1); } }
+      for (const k of schutz) colSet.add(k);
+      // [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
+      const kopfI3 = new Array(N).fill(-1);
+      for (const [a, b] of kopf) if (b - a === 3) for (let k = a; k < b; k++) kopfI3[k] = a;
+      // [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
+      // Stabbing-Greedy ueber alle Steine. Gesetzt wird die RECHTESTE Zelle des Steins, die in
+      // KEINEM i3-Kopfstein liegt (sie laesst die i3 der obersten Lage mittig, [V-12] „bevorzugt
+      // in der Mitte"). Liegen alle Zellen in i3-Kopfsteinen, wird der Kopfstein, der dem WANDENDE
+      // am naechsten liegt (Gleichstand: der linke), in Feld 1 UND Feld 3 gespannt — KKI 2 „im
+      // ersten i3 doppelt in Feld 1 und Feld 3". Rein additiv; die Mitte raeumt erst [V-12] ab.
+      for (const [a, b] of steinIv) {
+        if (gehalten(colSet, a, b)) continue;
+        let frei = -1;
+        for (let k = b - 1; k >= a; k--) if (kopfI3[k] < 0) { frei = k; break; }
+        if (frei >= 0) { colSet.add(frei); continue; }
+        let ziel = -1, zielD = Infinity;
+        for (let k = a; k < b; k++) {
+          const s0 = kopfI3[k], d = Math.min(s0, N - (s0 + 3));
+          if (d < zielD || (d === zielD && s0 < ziel)) { zielD = d; ziel = s0; }
+        }
+        colSet.add(ziel); colSet.add(ziel + 2);
+      }
+      // [V-4] Obergrenze: verbleibende Luecken > max_span_grid balanciert auffuellen (rein additiv,
+      // die Abdeckung aus [V-2] bleibt dabei zwingend erhalten).
+      const roh = [...colSet].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
+      const fin = new Set(roh);
+      for (let i = 0; i + 1 < roh.length; i++) {
+        if (roh[i + 1] - roh[i] > maxSpan) for (const c of balancedFill(roh[i], roh[i + 1], maxSpan)) fin.add(c);
+      }
+      // [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3. Traegt
+      // er eine Achse in Feld 1 oder Feld 3, wird die Gegenseite ergaenzt und die Mitte entfernt,
+      // sofern sie nicht geschuetzt ist und [V-4] mindestens 2 Raster erlaubt (sonst bleiben alle
+      // drei Felder belegt — auch das ist symmetrisch).
+      for (const [a, b] of kopf) {
+        if (b - a !== 3) continue;
+        if (!fin.has(a) && !fin.has(a + 2)) continue;
+        fin.add(a); fin.add(a + 2);
+        if (fin.has(a + 1) && !schutz.has(a + 1) && maxSpan >= 2) fin.delete(a + 1);
+      }
+      return fin;
+    };
+    // [V-13] Steg mit 3 Feldern: genau eine Achse mittig (Feld 2), keine im Randfeld, keine
+    // Zweitachse — Ausnahme von [V-8]/[V-12]. [V-2]/[V-4] (und [V-7]) haben Vorrang: verlangen
+    // sie trotz Mittelachse eine weitere Achse im Steg, wird dieser Steg REGULAER geloest
+    // (Kantenachsen, Symmetrie) und benannt. Deterministisch: alle gescheiterten Stege fallen
+    // gemeinsam heraus, dann wird neu gerechnet, bis keiner mehr scheitert.
+    let aktiv = v13Stege.slice(), fin;
+    for (;;) {
+      fin = autoAchsen(aktiv);
+      const raus = aktiv.filter((x) => fin.has(x.s) || fin.has(x.s + 2) || !fin.has(x.s + 1));
+      if (!raus.length) break;
+      for (const x of raus) stegBefunde.push({ grund: "drei_felder_regulaer", ursache: "weitere_achse", ...x.pos });
+      aktiv = aktiv.filter((x) => !raus.includes(x));
     }
     colArr = [...fin].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
   }
@@ -2213,17 +2539,44 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const achsenK = columns.map((c) => c.k);
   const DC = normDeckenanschluss(PS.deckenanschluss_grid, achsenK, N);
   if (DC.punkte) PS.deckenanschluss_grid = DC.punkte;
-  const dcK = DC.punkte ? DC.punkte : verteileDeckenanschluss(achsenK, N);
+  // [A-34] Am OBEN OFFENEN Durchbruch ([G-22]) endet eine Spannachse in seinen Rasterspalten
+  // unter ihm mit einem Wandabschluss (Spannplatte, [P-24]) — sie ist im Auto-Pfad KEIN
+  // Kandidat fuer den Deckenanschluss. Die 1125 mm zwischen benachbarten Anschluessen gelten
+  // damit auch ueber den Durchbruch hinweg; ist er zu breit, tragen die Achsen an beiden Kanten
+  // den Anschluss (die Kette nimmt die naechste Achse) und die Luecke wird benannt — es wird
+  // keine Achse erfunden. Ohne oben offenen Durchbruch ist alles bit-gleich.
+  const unterDb = (k) => dbOffen.find((op) => op.g0 <= k && k < op.g1) || null;
+  const dbZwischen = (von, bis) => dbOffen.filter((op) => op.g0 > von && op.g1 - 1 < bis).map(dbDict);
+  const achsenDc = dbOffen.length ? achsenK.filter((k) => !unterDb(k)) : achsenK;
+  const dcK = DC.punkte ? DC.punkte : verteileDeckenanschluss(achsenDc, N);
   const deckenanschlusspunkte = dcK.map((k) => ({
     k, x_mm: CHAMBER_OFFSET + GRID * k, art: DC.punkte ? "manuell" : "auto" }));
   // [A-26] Nur der Auto-Pfad wird gegen die 1125-mm-Vorgabe gehalten: ein Override sperrt die
   // Verteilung vollstaendig ([A-27]) und ist die ausdrueckliche Entscheidung des Planers.
-  const dcLuecken = DC.punkte ? [] : deckenanschlussLuecken(dcK);
+  // [A-34] Eine Luecke ueber einen oben offenen Durchbruch traegt ihn mit (`durchbruch`).
+  const dcLuecken = DC.punkte ? [] : deckenanschlussLuecken(dcK).map((l) => {
+    const ds = dbZwischen(l.von_k, l.bis_k);
+    return ds.length ? { ...l, durchbruch: ds } : l;
+  });
+  // [A-34] Override ([A-27]): nichts wird entfernt oder verschoben — benannt werden ein
+  // gesetzter Punkt unter einem oben offenen Durchbruch und ein Abstand ueber 1125 mm ueber
+  // einen solchen hinweg (Punkte unter Durchbruechen zaehlen dabei nicht).
+  const dcDb = [];
+  if (DC.punkte && dbOffen.length) {
+    for (const k of DC.punkte) { const op = unterDb(k); if (op) dcDb.push({ grund: "unter_durchbruch", k, durchbruch: dbDict(op) }); }
+    for (const l of deckenanschlussLuecken(DC.punkte.filter((k) => !unterDb(k)))) {
+      const ds = dbZwischen(l.von_k, l.bis_k);
+      if (ds.length) dcDb.push({ grund: "abstand", ...l, durchbruch: ds });
+    }
+  }
   // [A-26]/[A-27] Randfelder (DA 2/DA 3) gelten fuer BEIDE Pfade: ein gesetzter Punkt in Feld 1
   // oder ein fehlender Anschluss bis Feld 3 wird benannt, nie verschoben. Eine ausdruecklich
   // LEERE Override-Liste ist die Aussage „kein Deckenanschluss an dieser Wand" und erzeugt
   // keinen Randbefund.
   const dcRand = (DC.punkte && !DC.punkte.length) ? [] : deckenanschlussRand(dcK, N);
+  // [A-26] Kurze Wand (unter 3 Feldern): Pruefhinweis in beiden Pfaden; die ausdruecklich leere
+  // Override-Liste ist auch hier die Aussage „kein Deckenanschluss" und bleibt ohne Hinweis.
+  const dcKurz = (DC.punkte && !DC.punkte.length) ? [] : deckenanschlussKurzwand(dcK, N);
 
   const bom = { i2: 0, i3: 0 };
   for (const c of courses) for (const s of c.stones) bom[s.type] += 1;
@@ -2266,7 +2619,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     }
   }
 
-  const buildable = invalidSegments.length === 0;  // strukturell; Versatz separat
+  // [G-22] Ein 2-Felder-Steg zwischen zwei oben offenen Durchbruechen macht die Wand unbaubar.
+  stegBefunde.sort((a, b) => a.g0 - b.g0);
+  const buildable = invalidSegments.length === 0 && !stegBefunde.some((b) => b.unbaubar);  // strukturell; Versatz separat
   return {
     name, length_mm: lengthMm, height_mm: heightMm,
     grid_mm: GRID, course_mm: COURSE, thickness_mm: THICK, rod_mm: ROD_,
@@ -2323,8 +2678,24 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // [A-26]/[A-27] Randfeld-Befunde (Feld 1 belegt / kein Anschluss in Feld 2–3) — in beiden
       // Pfaden, benannt statt verschoben. Der Schluessel entsteht NUR im Befundfall.
       ...(dcRand.length ? { deckenanschluss_rand: dcRand } : {}),
+      // [A-26] Pruefhinweis der kurzen Wand (unter 3 Feldern, ein Anschluss in Feld 1) —
+      // selbstbeschreibend (regel/grund/text); der Schluessel entsteht NUR im Befundfall, Waende
+      // ab drei Feldern bleiben bit-gleich.
+      ...(dcKurz.length ? { deckenanschluss_kurzwand: dcKurz } : {}),
+      // [A-34] Override-Befunde am oben offenen Durchbruch (Punkt darunter, Abstand darueber) —
+      // benannt, nichts verschoben. Der Schluessel entsteht NUR im Befundfall.
+      ...(dcDb.length ? { deckenanschluss_durchbruch: dcDb } : {}),
+      // [G-22] Stege zwischen oben offenen Durchbruechen (2 Felder unbaubar, 3 Felder regulaer
+      // geloest, 5 Felder, versetzte Unterkante) und Durchbrueche mit Steinen darueber („nicht
+      // geregelt"). Die Schluessel entstehen NUR im Befundfall — ohne Durchbruch bit-gleich.
+      ...(stegBefunde.length ? { durchbruch_stege: stegBefunde } : {}),
+      ...(dbZu.length ? { durchbruch_nicht_oben_offen: dbZu.map(dbDict) } : {}),
       // [G-10] Nicht baubare Restbreiten durch Verzahnungsaussparung (z.B. 1 oder 4 Raster)
       interlock_invalid_segments: interlockInvalidSegments,
+      // [G-21] T-Anschluss der durchlaufenden Wand: gewaehlte Variante je Bereich (mittig bzw.
+      // wechselseitig, je volle Lage der Brueckenstein) und die Fehler, wenn keine Variante
+      // aufgeht. Beide Felder NUR mit T-Anschluss — jede andere Wand bleibt bit-gleich.
+      ...(tAnschluss ? { t_anschluss: tAnschluss, t_anschluss_fehler: tAnschlussFehler } : {}),
       // [G-18] Sonderzuschnitte der Ausgleichslage — je Steintyp ein Eintrag mit dem REALEN
       // Mass, der Stueckzahl und dem Pruefhinweis im Wortlaut. Das ist eine sichtbare
       // Meldung und KEIN Baubarkeitsausschluss: die Wand bleibt baubar, die Mengen bleiben
